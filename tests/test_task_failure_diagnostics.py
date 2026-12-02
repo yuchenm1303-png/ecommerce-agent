@@ -151,3 +151,16 @@ def test_single_gui_workflow_log_is_discovered_as_canonical_failure_truth(tmp_pa
     encoded = json.dumps(diagnostic, ensure_ascii=False)
     assert "child-secret" not in encoded
     assert "token=[REDACTED]" in encoded
+
+
+def test_authorization_header_credentials_are_fully_redacted() -> None:
+    from gui.task_failure_diagnostics import sanitize_telemetry_text
+
+    for raw, secret in (
+        ("Authorization: Bearer sk-live-abcdefghijklmnop", "sk-live-abcdefghijklmnop"),
+        ("authorization=Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA=="),
+        ("headers={'Authorization': 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.sig'}", "eyJhbGciOiJIUzI1NiJ9"),
+    ):
+        cleaned = sanitize_telemetry_text(raw)
+        assert secret not in cleaned, cleaned
+        assert "[REDACTED]" in cleaned
