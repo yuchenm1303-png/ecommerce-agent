@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from .error_dialog import show_error
 
 
 _PAUSED_STATUS = "PAUSED"
@@ -205,7 +206,7 @@ class BatchJobControlManager(QObject):
             job.error = str(exc)
             job.touch()
             self.controller._persist_emit()
-            QMessageBox.critical(self.workspace, "真实填写无法启动", str(exc))
+            show_error(self.workspace, "真实填写无法启动", exc, critical=True)
 
     def toggle_pause(self, job_id: str) -> None:
         job = self._job(job_id)

@@ -16,6 +16,7 @@ from app.required_overrides import (
 )
 from .real_execution import FULL_STEP3
 from .result_loader import RunResult, latest_fill_plan, latest_live_schema
+from .error_dialog import show_error
 
 
 class RequiredInputSupport(QObject):
@@ -331,7 +332,7 @@ class RequiredInputSupport(QObject):
                     if stale.exists():
                         stale.unlink()
         except Exception as exc:
-            QMessageBox.critical(self.window, "必填字段兜底失败", str(exc))
+            show_error(self.window, "必填字段兜底失败", exc, critical=True)
             return
 
         self._original_start()

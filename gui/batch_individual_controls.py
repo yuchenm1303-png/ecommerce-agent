@@ -27,6 +27,7 @@ from app.ai_runtime_binding import (
 from .batch_model import BatchJob, normalize_batch_concurrency
 from .listing_offer_support import _clean_intent, _write_intent_sidecar
 from .readonly_runner import RunnerConfig
+from .error_dialog import show_error
 
 
 _TERMINAL = {"DONE", "REVIEW", "FAILED", "STOPPED"}

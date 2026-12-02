@@ -33,6 +33,7 @@ from .real_execution import (
     RealExecutionRunner,
 )
 from .result_loader import PhaseStats, RunResult
+from .error_dialog import show_error
 
 
 _AI_STATUS_COLORS = {
@@ -348,7 +349,7 @@ class MainWindow(BaseMainWindow):
             self.console.tabs.setCurrentWidget(self.execution_console)
             self.execution_runner.start(config)
         except Exception as exc:
-            QMessageBox.critical(self, "真实测试无法启动", str(exc))
+            show_error(self, "真实测试无法启动", exc, critical=True)
 
     def _stop_real_execution(self) -> None:
         if getattr(self, "execution_runner", None) is not None:
@@ -392,7 +393,7 @@ class MainWindow(BaseMainWindow):
     def _on_real_failed(self, message: str) -> None:
         self.phase_badge.setText("REAL failed")
         self.console.tabs.setCurrentWidget(self.execution_console)
-        QMessageBox.warning(self, "真实网页验收未完成", message)
+        show_error(self, "真实网页验收未完成", message)
 
     def _populate_fields(self, result: RunResult) -> None:
         self.field_table.setUpdatesEnabled(False)
