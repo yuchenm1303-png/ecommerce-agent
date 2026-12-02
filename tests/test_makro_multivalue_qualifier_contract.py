@@ -8,12 +8,17 @@ from app.resolution_types import ResolvedAnswer
 
 
 def _control(name: str, *, kind: str = "input") -> dict[str, object]:
-    return {
+    control: dict[str, object] = {
         "name": name,
         "field_kind": kind,
         "path": f"body > input[name='{name}']",
         "selector_candidates": [],
     }
+    if kind == "select":
+        # A qualifier control is only executable when its enabled live options
+        # were captured; otherwise the live contract correctly fails closed.
+        control["options"] = [{"text": "cm", "value": "cm"}]
+    return control
 
 
 def _answer(values: list[str], qualifier: str = "cm") -> ResolvedAnswer:

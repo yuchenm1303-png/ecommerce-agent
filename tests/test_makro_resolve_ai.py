@@ -61,7 +61,11 @@ def _fake_capture(tmp_path):
     screenshot_path.write_bytes(b"fake-page-image")
     detail = capture_dir / "product-images" / "source-image-01.jpg"
     detail.parent.mkdir(parents=True, exist_ok=True)
-    detail.write_bytes(b"fake-detail-image")
+    # Image evidence canonicalizes real pixels before any model call, so the
+    # fixture must be a decodable image rather than placeholder bytes.
+    from PIL import Image
+
+    Image.new("RGB", (64, 64), (40, 50, 60)).save(detail, format="JPEG")
     return AcquiredProductInput(
         mode="supplier_url",
         product_reference_url=PRODUCT_URL,

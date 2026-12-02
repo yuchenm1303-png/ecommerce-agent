@@ -47,7 +47,8 @@ def test_gui_browser_owner_and_updater_use_instance_port() -> None:
     browser_owner = (root / "gui" / "channel_account_browser.py").read_text(encoding="utf-8")
     updater = (root / "gui" / "app_updater.py").read_text(encoding="utf-8")
 
-    assert "managed_makro_cdp_port(project_root)" in browser_owner
+    # Each Makro account lane owns its own CDP port (multi-account isolation).
+    assert "managed_port = self.channel_accounts.cdp_port(self.channel_account)" in browser_owner
     assert "super().__init__(window, port=managed_port)" in browser_owner
     assert "single_port.setValue(int(port))" in browser_owner
     assert "batch_port.setValue(int(port))" in browser_owner

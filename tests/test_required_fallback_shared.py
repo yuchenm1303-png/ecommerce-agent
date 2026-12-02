@@ -35,7 +35,13 @@ def _field(*, help_text: str) -> dict:
                 "type": "number",
                 "inputmode": "decimal",
                 "field_kind": "input",
-            }
+            },
+            {
+                "id": "length_qualifier",
+                "name": "length_qualifier",
+                "field_kind": "select",
+                "options": [{"text": "cm", "value": "cm"}],
+            },
         ],
     }
 

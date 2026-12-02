@@ -12,7 +12,8 @@ PRODUCT_URL = "https://detail.1688.com/offer/123456789.html"
 
 def test_source_edge_rotates_once_only_for_cdp_transport_failure(monkeypatch, tmp_path) -> None:
     calls: list[str] = []
-    captured = SimpleNamespace(cache_hit=False)
+    # Non-empty images: the rendered-pixel image recovery step is not needed.
+    captured = SimpleNamespace(cache_hit=False, product_image_paths=("product.jpg",))
 
     def capture_once(*_args, **_kwargs):
         calls.append("capture")
@@ -23,6 +24,14 @@ def test_source_edge_rotates_once_only_for_cdp_transport_failure(monkeypatch, tm
         return captured
 
     monkeypatch.setattr(source_capture._engine, "capture_product_source", capture_once)
+    # This test owns CDP rotation only; source completeness has its own tests.
+    monkeypatch.setattr(
+        source_capture,
+        "_acceptance",
+        lambda _captured: SimpleNamespace(
+            ready=True, listing_media_ready=True, describe=lambda: "stubbed-ready"
+        ),
+    )
     monkeypatch.setattr(
         source_capture,
         "mark_cdp_poisoned",

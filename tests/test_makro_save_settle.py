@@ -80,37 +80,14 @@ def test_save_accepts_late_async_collapse(monkeypatch) -> None:
     assert clock.now >= 20.0
 
 
-def test_save_tolerates_transient_collapsed_error_badge(monkeypatch) -> None:
-    clock = _Clock()
-    page = _Page(clock)
+def test_collapsed_section_is_the_save_boundary_even_with_completeness_badge(monkeypatch) -> None:
+    """A red completeness badge on a collapsed card is not a failed Save.
 
-    monkeypatch.setattr(sections.time, "monotonic", clock.monotonic)
-    monkeypatch.setattr(
-        sections,
-        "find_section",
-        lambda *_args: {
-            "path": "card",
-            "has_edit": bool(page.save_clicked and clock.now >= 0.5),
-        },
-    )
-    monkeypatch.setattr(
-        sections,
-        "collapsed_error_badges",
-        lambda *_args: ["1 Error"] if clock.now < 2.0 else [],
-    )
-    monkeypatch.setattr(
-        sections,
-        "open_section_for_edit",
-        lambda *_args: pytest.fail("transient badge must not reopen the section"),
-    )
+    Makro collapses a saved card back to EDIT while still showing badges such as
+    15/16 mandatory attributes. Field-level persistence is proven afterwards by
+    the reopen verification, so save_section must neither reopen nor fail here.
+    """
 
-    sections.save_section(page, "Price, Stock and Shipping Information", timeout_s=5.0)
-
-    assert page.save_clicked is True
-    assert clock.now >= 2.0
-
-
-def test_save_keeps_persistent_validation_fail_closed(monkeypatch) -> None:
     clock = _Clock()
     page = _Page(clock)
 
@@ -121,8 +98,30 @@ def test_save_keeps_persistent_validation_fail_closed(monkeypatch) -> None:
         lambda *_args: {"path": "card", "has_edit": bool(page.save_clicked)},
     )
     monkeypatch.setattr(sections, "collapsed_error_badges", lambda *_args: ["1 Error"])
-    monkeypatch.setattr(sections, "open_section_for_edit", lambda *_args: None)
+    monkeypatch.setattr(
+        sections,
+        "open_section_for_edit",
+        lambda *_args: pytest.fail("save_section must not reopen a collapsed section"),
+    )
+
+    sections.save_section(page, "Price, Stock and Shipping Information", timeout_s=5.0)
+
+    assert page.save_clicked is True
+    # Two consecutive collapsed samples (250 ms each) prove the boundary.
+    assert clock.now == pytest.approx(0.5)
+
+
+def test_save_that_never_collapses_fails_closed_with_visible_errors(monkeypatch) -> None:
+    clock = _Clock()
+    page = _Page(clock)
+
+    monkeypatch.setattr(sections.time, "monotonic", clock.monotonic)
+    monkeypatch.setattr(
+        sections,
+        "find_section",
+        lambda *_args: {"path": "card", "has_edit": False},
+    )
     monkeypatch.setattr(sections, "visible_section_errors", lambda *_args: ["SKU already used"])
 
-    with pytest.raises(RuntimeError, match="validation error"):
+    with pytest.raises(RuntimeError, match="未恢复 EDIT：SKU already used"):
         sections.save_section(page, "Price, Stock and Shipping Information", timeout_s=1.0)

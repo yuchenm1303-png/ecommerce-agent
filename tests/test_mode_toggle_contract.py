@@ -62,7 +62,10 @@ def test_switch_replaces_only_the_legacy_mode_row_presentation() -> None:
 def test_switch_does_not_create_another_workspace_or_business_controller() -> None:
     assert "QStackedWidget" not in TOGGLE
     assert "BatchWorkspace" not in TOGGLE
-    assert "QTimer" not in TOGGLE
+    # The switch itself is synchronous; QTimer is only used by the cosmetic,
+    # generation-guarded phase-badge width animation.
+    switch = TOGGLE.split("def install_workspace_mode_switch", 1)[1]
+    assert "QTimer" not in switch
 
 
 def test_mode_toggle_sources_compile_without_importing_pyside() -> None:

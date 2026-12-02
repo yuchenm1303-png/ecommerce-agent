@@ -20,7 +20,7 @@ def _depth_field() -> dict[str, object]:
         "help_text": "",
         "context_text": "",
         "controls": [
-            {"name": "depth", "options": []},
+            {"name": "depth", "field_kind": "input", "type": "number", "options": []},
             {"name": "depth_qualifier", "options": ["cm"]},
         ],
     }
@@ -37,9 +37,20 @@ def test_schema_still_separates_value_options_from_qualifier_options():
     assert schema_field["qualifier_options"] == ["cm"]
 
 
-def test_required_placeholder_generation_is_disabled():
-    with pytest.raises(RequiredOverrideError, match="自动 N/A / 1 / 首选项兜底已禁用"):
-        required_fallback_override(_depth_field())
+def test_required_numeric_placeholder_uses_live_qualifier_option():
+    # Ordinary unresolved required numeric field: deterministic "1" plus the
+    # first enabled live qualifier option; never a unit guessed from the label.
+    payload = required_fallback_override(_depth_field())
+    assert payload["values"] == ["1"]
+    assert payload["qualifier"] == "cm"
+    assert payload["source_type"] == "fallback"
+
+
+def test_required_placeholder_fails_closed_without_writable_value_control():
+    field = _depth_field()
+    field["controls"] = [{"name": "depth_qualifier", "options": ["cm"]}]
+    with pytest.raises(RequiredOverrideError, match="无法自动兜底"):
+        required_fallback_override(field)
 
 
 def test_ai_qualified_value_is_preserved_exactly_for_free_text_control():

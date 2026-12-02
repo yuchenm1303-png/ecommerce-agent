@@ -30,10 +30,11 @@ def test_photo_upload_rejects_missing_file_before_touching_page(tmp_path: Path):
 
     result = upload_product_photos(object(), [missing])
 
-    assert result.status == "invalid_input"
+    assert result.status == "no_usable_input"
     assert result.attempted == 0
     assert result.staged == 0
-    assert str(missing) in result.detail
+    assert [item["path"] for item in result.items] == [str(missing)]
+    assert result.items[0]["status"] == "rejected_pre_submit"
 
 
 def test_photo_upload_with_no_explicit_files_is_a_noop():

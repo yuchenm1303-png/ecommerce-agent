@@ -80,17 +80,20 @@ def test_explicit_gate_routes_to_new_image_pipeline(
 
     calls: list[tuple[Path, object]] = []
 
-    def finalize(target_run_dir: Path, target_provider: object):
+    def pipeline(target_run_dir: Path, target_provider: object, **_kwargs):
         calls.append((target_run_dir, target_provider))
         return SimpleNamespace(
             status="ai_ranked",
             selected=(run_dir / "selected.jpg",),
             model_calls=4,
+            cache_hits=0,
+            request_count=4,
             mechanical_candidate_count=15,
+            mechanically_rejected_count=0,
             semantically_rejected_count=14,
         )
 
-    monkeypatch.setattr(makro_resolve_ai, "finalize_supplier_listing_images", finalize)
+    monkeypatch.setattr(makro_resolve_ai, "run_supplier_listing_image_pipeline", pipeline)
 
     assert makro_resolve_ai.main() == 0
     assert calls == [(run_dir, provider)]

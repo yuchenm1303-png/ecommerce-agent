@@ -28,7 +28,10 @@ def _field(**updates):
         "qualifier_options": [],
         "help_text": "planning help text",
         "context_text": "",
-        "controls": [],
+        # A real captured text control: fallback is derived from the live contract.
+        "controls": [
+            {"id": "required_note", "name": "required_note_0_value", "field_kind": "input", "type": "text"}
+        ],
     }
     field.update(updates)
     return field
@@ -100,7 +103,16 @@ def test_new_fallback_persists_stable_schema_signature():
 
     assert fallback["field_id"] == binding["field_id"]
     assert fallback["schema_signature"] == binding["schema_signature"]
-    assert len(fallback["schema_signature"]) == 7
+    # The persisted signature is the canonical live-schema signature (identity +
+    # execution contract), and it is stable across cosmetic help-text changes.
+    from app.live_schema import schema_field_signature
+
+    assert tuple(
+        tuple(item) if isinstance(item, list) else item for item in fallback["schema_signature"]
+    ) == schema_field_signature(field)
+    assert fallback["schema_signature"] == required_override_binding(
+        _field(help_text="different cosmetic help text")
+    )["schema_signature"]
 
 
 def test_duplicate_current_field_identity_fails_closed_before_override_rebind():

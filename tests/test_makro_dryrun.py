@@ -84,13 +84,15 @@ class FakePage:
             self.on_wait_timeout()
 
 
-def control(name, kind="input"):
-    return {
+def control(name, kind="input", **extra):
+    item = {
         "name": name,
         "field_kind": kind,
         "path": f"body > input[name='{name}']",
         "selector_candidates": [],
     }
+    item.update(extra)
+    return item
 
 
 def semantic(key, controls, multi_value=False):
@@ -184,7 +186,9 @@ def test_more_values_than_slots_fails_before_any_partial_write():
 
 
 def test_qualifier_answer_fails_before_value_write_if_qualifier_control_missing():
-    c = control("battery_life_0_value")
+    # Numeric control: a unit-bearing answer needs a qualifier control (text
+    # controls legitimately carry the unit inline instead).
+    c = control("battery_life_0_value", type="number", inputmode="decimal")
     locator = FakeLocator()
     page = FakePage({'[name="battery_life_0_value"]': locator})
     result = fill_resolved_field(

@@ -39,7 +39,9 @@ class _SaveRejectingPhotoAdapter:
         }
 
     def upload_product_photos(self, paths: list[str], *, timeout_ms: int):
-        assert self.expanded
+        # Like the real uploader, each image transaction opens the section itself
+        # (run_photos restores the collapsed state after its read-only inspection).
+        self.expanded = True
         assert timeout_ms > 0
         return SimpleNamespace(
             as_dict=lambda: {
@@ -78,8 +80,14 @@ def test_photo_save_failure_discards_the_open_unsaved_transaction(tmp_path: Path
         run_dir=tmp_path,
     )
 
-    assert report["status"] == "save_failed"
+    # Per-image transactions: the rejected image is recorded as a save failure,
+    # only its own unsaved slot is cancelled, and nothing counts as persisted.
+    assert report["status"] == "incomplete_upload"
     assert report["saved"] is False
-    assert report["cancelled_unsaved_after_failure"] is True
-    assert adapter.cancel_calls == 1
+    assert report["persisted_this_run"] == 0
+    assert [item["path"] for item in report["save_failures"]] == [str(image.resolve())]
+    assert report["cancelled_image_transactions"] == [str(image.resolve())]
+    # 1) restore collapsed state after read-only inspection, 2) discard the
+    # failed image's own unsaved transaction.
+    assert adapter.cancel_calls == 2
     assert adapter.expanded is False

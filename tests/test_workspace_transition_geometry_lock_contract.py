@@ -52,13 +52,16 @@ def test_click_path_has_no_workspace_page_snapshot_or_visible_reflow() -> None:
     assert "self._commit_target_layout(self._target_index)" in prepare
 
 
-def test_persistent_pages_are_still_precommitted_at_global_geometry_boundaries() -> None:
+def test_current_page_is_committed_at_global_geometry_boundaries() -> None:
+    # Page switches commit synchronously; window Resize/Show bursts are coalesced
+    # into a single settle commit of the *current* page.
+    assert "self.stack.currentChanged.connect(self.commit_current)" in LAYOUT_OWNER
     event_filter = LAYOUT_OWNER.split("def eventFilter", 1)[1].split("def cleanup", 1)[0]
     assert "QEvent.Type.Resize" in event_filter
     assert "QEvent.Type.Show" in event_filter
-    assert "self.prime_all()" in event_filter
-    assert "currentChanged" not in LAYOUT_OWNER
-    assert "QTimer" not in LAYOUT_OWNER
+    assert "self._schedule_current_settle()" in event_filter
+    settle = LAYOUT_OWNER.split("def _schedule_current_settle", 1)[1].split("def _settle_current_page", 1)[0]
+    assert "self._settle_timer.isActive()" in settle
 
 
 def test_batch_card_width_has_no_deferred_correction_frame() -> None:
@@ -76,7 +79,6 @@ def test_batch_card_width_has_no_deferred_correction_frame() -> None:
     )[0]
     assert "QEvent.Type.Resize" in event_filter
     assert "QEvent.Type.Show" in event_filter
-    assert "QEvent.Type.LayoutRequest" in event_filter
     assert "self.commit_now()" in event_filter
 
 

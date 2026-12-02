@@ -113,8 +113,11 @@ def test_quick_shell_and_widget_content_share_one_scale_value() -> None:
 
 
 def test_modal_suspend_resets_card_state_without_timer_lifecycle() -> None:
-    suspend = _body(CARD, "def suspend_for_modal", "def resume_from_modal")
-    resume = _body(CARD, "def resume_from_modal", "def _cleanup")
+    # Modal suspension is one reason of the shared, reason-counted lifecycle.
+    assert "self.suspend(_SUSPEND_MODAL, preserve_visual=preserve_visual)" in CARD
+    assert "self.resume(_SUSPEND_MODAL)" in CARD
+    suspend = _body(CARD, "    def suspend(self, reason: str", "    def resume(self, reason: str)")
+    resume = _body(CARD, "    def resume(self, reason: str)", "    def suspend_for_modal")
     assert "self._moving_frames.clear()" in suspend
     assert "state.snap(_NORMAL_SCALE, _NORMAL_ALPHA)" in suspend
     assert "self._hover_scale_cache.clear()" in resume

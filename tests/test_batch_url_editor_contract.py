@@ -20,9 +20,19 @@ def test_each_batch_link_has_independent_row_switch_and_delete_control() -> None
 
 
 def test_link_row_controls_have_explicit_centered_non_clipping_geometry() -> None:
-    assert "_ROW_HEIGHT = 40" in SOURCE
-    assert "_CONTROL_HEIGHT = 28" in SOURCE
-    assert "layout.setContentsMargins(7, 5, 7, 5)" in SOURCE
+    # Non-clipping invariant: control height + vertical margins fit the row.
+    import re
+
+    row = int(re.search(r"^_ROW_HEIGHT = (\d+)$", SOURCE, re.M).group(1))
+    control = int(re.search(r"^_CONTROL_HEIGHT = (\d+)$", SOURCE, re.M).group(1))
+    top, bottom = (
+        int(value)
+        for value in re.search(
+            r"layout\.setContentsMargins\(\d+, (\d+), \d+, (\d+)\)", SOURCE
+        ).groups()
+    )
+    assert control == 28
+    assert control + top + bottom <= row
     assert "layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)" in SOURCE
     assert "center = Qt.AlignmentFlag.AlignVCenter" in SOURCE
     assert "layout.addWidget(self.index_label, 0, center)" in SOURCE

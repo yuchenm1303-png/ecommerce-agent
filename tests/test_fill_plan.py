@@ -17,6 +17,7 @@ from app.fill_plan import (
     GATE_AI_MISSING,
     GATE_AI_REVIEW,
     GATE_BUSINESS_LOCKED,
+    GATE_HARD_FIELD_CONSTRAINT,
     READY,
     build_live_fill_plan,
 )
@@ -44,8 +45,35 @@ def field(
         "options": [{"text": item, "value": item} for item in options],
         "qualifier_options": list(qualifier_options),
         "context_text": context_text,
-        "controls": list(controls),
+        "controls": list(controls) or _default_controls(key, options, qualifier_options),
     }
+
+
+def _default_controls(key, options, qualifier_options):
+    """Model the live writable control a real schema scan would capture.
+
+    Fill Plan fails closed for fields without a supported live execution
+    contract, so fixtures must describe a real control family.
+    """
+    if options:
+        value = {
+            "id": key,
+            "field_kind": "select",
+            "options": [{"text": item, "value": item} for item in options],
+        }
+    else:
+        value = {"id": key, "field_kind": "input", "type": "text"}
+    controls = [value]
+    if qualifier_options:
+        controls.append(
+            {
+                "id": f"{key}_qualifier",
+                "name": f"{key}_qualifier",
+                "field_kind": "select",
+                "options": [{"text": item, "value": item} for item in qualifier_options],
+            }
+        )
+    return controls
 
 
 def packet(fields, decisions):
@@ -106,7 +134,7 @@ def test_ai_ready_is_authoritative_and_flows_directly_to_fill_plan():
     assert item.resolution.eligible_for_autofill is True
 
 
-def test_ai_ready_is_not_overruled_by_later_live_option_domain():
+def test_ai_ready_outside_live_option_domain_is_blocked_without_rewriting_answer():
     colour = field(
         "colour",
         "Colour",
@@ -128,12 +156,14 @@ def test_ai_ready_is_not_overruled_by_later_live_option_domain():
         ProductSourceBundle(),
     )
 
-    assert plan.items[0].action == READY
+    # Python never re-judges the AI semantics, but a value the live control
+    # cannot accept is a mechanical hard guard: fail closed, answer untouched.
+    assert plan.items[0].action == BLOCKED
     assert plan.items[0].resolution.answer_values == ["Dark"]
-    assert plan.items[0].resolution.gate_reason == ""
+    assert plan.items[0].resolution.gate_reason == GATE_HARD_FIELD_CONSTRAINT
 
 
-def test_ai_ready_preserves_multiple_values_without_python_semantic_veto():
+def test_multiple_values_on_single_value_control_fail_closed_without_rewrite():
     feature = field("feature", "Feature", multi_value=False)
     plan = build_live_fill_plan(
         packet([feature], [decision(feature, AI_READY, ("A", "B"))]),
@@ -141,11 +171,12 @@ def test_ai_ready_preserves_multiple_values_without_python_semantic_veto():
         ProductSourceBundle(),
     )
 
-    assert plan.items[0].action == READY
+    assert plan.items[0].action == BLOCKED
     assert plan.items[0].resolution.answer_values == ["A", "B"]
+    assert plan.items[0].resolution.gate_reason == GATE_HARD_FIELD_CONSTRAINT
 
 
-def test_ai_ready_preserves_qualifier_exactly_without_unit_conversion():
+def test_qualifier_conflicting_with_fixed_unit_fails_closed_without_conversion():
     weight = field(
         "weight",
         "Weight",
@@ -159,13 +190,21 @@ def test_ai_ready_preserves_qualifier_exactly_without_unit_conversion():
     )
 
     item = plan.items[0]
-    assert item.action == READY
+    # No silent g -> KG conversion and no write into the wrong unit.
+    assert item.action == BLOCKED
     assert item.resolution.answer_values == ["285"]
     assert item.resolution.qualifier == "g"
+    assert item.resolution.gate_reason == GATE_HARD_FIELD_CONSTRAINT
 
 
 def test_ai_ready_survives_schema_only_to_full_dom_rebind_unchanged():
-    planned = field("bluetooth_range", "Bluetooth Range")
+    numeric_control = {
+        "id": "bluetooth_range",
+        "type": "number",
+        "inputmode": "decimal",
+        "field_kind": "input",
+    }
+    planned = field("bluetooth_range", "Bluetooth Range", controls=(numeric_control,))
     resolved = decision(planned, AI_READY, ("33",), qualifier="Feet")
     first = build_live_fill_plan(packet([planned], [resolved]), [planned], ProductSourceBundle())
 
@@ -185,10 +224,13 @@ def test_ai_ready_survives_schema_only_to_full_dom_rebind_unchanged():
     }
     second = build_live_fill_plan(packet([current], [resolved]), [current], ProductSourceBundle())
 
-    assert first.items[0].action == READY
-    assert second.items[0].action == READY
+    # The rebind is deterministic: the same AI answer yields the same plan
+    # action. A unit-bearing answer on a live control with neither a qualifier
+    # control nor a fixed unit cannot be written safely, so both fail closed.
+    assert first.items[0].action == second.items[0].action == BLOCKED
     assert second.items[0].resolution.answer_values == ["33"]
     assert second.items[0].resolution.qualifier == "Feet"
+    assert second.items[0].resolution.gate_reason == GATE_HARD_FIELD_CONSTRAINT
 
 
 def test_ai_review_is_previewable_but_not_promoted_by_python():

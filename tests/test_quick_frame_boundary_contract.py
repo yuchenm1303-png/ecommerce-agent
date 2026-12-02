@@ -18,57 +18,43 @@ def _without_comments(source: str) -> str:
     )
 
 
-def test_native_handoff_runs_after_quick_frame_callback() -> None:
-    assert "handoffFrameReady = Signal()" in STATIC_VIEW
-    assert "Qt.ConnectionType.QueuedConnection" in STATIC_VIEW
-    assert "self.quick.frameSwapped.connect(self._on_handoff_frame_swapped)" in STATIC_VIEW
-    assert "self.quick.frameSwapped.disconnect(self._on_handoff_frame_swapped)" in STATIC_VIEW
+def test_native_handoff_is_a_one_shot_quick_frame_commit() -> None:
+    # The native overlay is removed only after Quick presented a real frame, and
+    # the frameSwapped hook is disconnected before committing (one shot).
+    assert "self.quick.frameSwapped.connect(self._commit_handoff)" in STATIC_VIEW
+    assert "self.quick.frameSwapped.disconnect(self._commit_handoff)" in STATIC_VIEW
+    # If the signal cannot be connected, fall back to the next event-loop turn.
+    assert "QTimer.singleShot(0, self._commit_handoff)" in STATIC_VIEW
 
-    frame_callback = _without_comments(
-        _body(
-            STATIC_VIEW,
-            "def _on_handoff_frame_swapped(self) -> None:",
-            "def _disconnect_handoff",
-        )
+    commit = _without_comments(
+        _body(STATIC_VIEW, "def _commit_handoff(self) -> None:", "def _activate_after_startup")
     )
-    for forbidden in (
-        "set_overlay_presented",
-        "requestUpdate",
-        "setProperty",
-        "repaint",
-        "update()",
-    ):
-        assert forbidden not in frame_callback
-    assert "self._post_handoff_commit()" in frame_callback
-
-    commit = _body(STATIC_VIEW, "def _commit_handoff(self) -> None:", "def _activate_after_startup")
-    assert "self.shell.set_overlay_presented(False)" in commit
+    assert commit.index("self._disconnect_handoff()") < commit.index(
+        "self.shell.set_overlay_presented(False)"
+    )
+    for forbidden in ("requestUpdate", "repaint", "update()"):
+        assert forbidden not in commit
 
 
-def test_reveal_frame_callback_is_observation_only() -> None:
-    assert "revealFrameReady = Signal()" in STABILITY
-    assert "Qt.ConnectionType.QueuedConnection" in STABILITY
+def test_reveal_frame_barrier_is_bounded_and_defers_entrance() -> None:
     assert "quick.frameSwapped.connect(self._on_reveal_frame_swapped)" in STABILITY
+    assert "quick.frameSwapped.disconnect(self._on_reveal_frame_swapped)" in STABILITY
+    assert "self._reveal_frames_remaining = _QUICK_SETTLE_FRAMES" in STABILITY
 
     frame_callback = _without_comments(
         _body(
             STABILITY,
             "def _on_reveal_frame_swapped(self) -> None:",
-            "def _consume_reveal_frame",
+            "def _start_entrance",
         )
     )
-    for forbidden in (
-        "_flush_native_background",
-        "setProperty",
-        "requestUpdate",
-        "repaint",
-        "update()",
-    ):
+    assert "self._reveal_frames_remaining -= 1" in frame_callback
+    assert "self._disconnect_reveal_frame_barrier()" in frame_callback
+    # The entrance animation never starts inside the frame callback itself.
+    assert "QTimer.singleShot(0, self._start_entrance)" in frame_callback
+    assert "start()" not in frame_callback.replace("_start_entrance", "")
+    for forbidden in ("setProperty", "repaint", "update()"):
         assert forbidden not in frame_callback
-    assert "self.revealFrameReady.emit()" in frame_callback
-
-    consume = _body(STABILITY, "def _consume_reveal_frame(self) -> None:", "def _start_entrance")
-    assert "self._flush_native_background()" in consume
 
 
 def test_frame_boundary_sources_compile() -> None:

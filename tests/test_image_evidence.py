@@ -239,7 +239,8 @@ def test_opaque_valid_supplier_image_is_canonicalized_before_provider_transport(
     request_source = provider.requests[0]["grounded_sources"][0]
     assert request_source["source_id"] == source.source_id
     assert request_source["sha256"] == source.sha256
-    assert Path(request_source["image_path"]).suffix == ".jpg"
+    # Transport is a single-pass canonical JPEG data URI, never the raw opaque file.
+    assert request_source["image_path"].startswith("data:image/jpeg;base64,")
     assert request_source["image_path"] != source.image_path
 
 

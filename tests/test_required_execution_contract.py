@@ -8,11 +8,11 @@ from app.ai_decisions import field_id
 from app.fill_plan import BLOCKED, READY, LiveFillPlan, LiveFillPlanItem
 from app.makro.execution import fill_one_section, run_photos
 from app.makro.photos import (
-    PHOTO_SLOT_IDS,
     _DynamicPhotoFileTarget,
     _next_empty_photo_slot,
     _open_photo_slot_upload_panel,
     _photo_surface,
+    _raw_file_input,
     _select_file_input,
     _stage_accepted,
     _uploading_visible,
@@ -65,7 +65,18 @@ def _live_field() -> dict[str, object]:
         "qualifier_options": [],
         "help_text": "",
         "context_text": "",
-        "controls": [],
+        "controls": [
+            {
+                "id": "colour",
+                "name": "colour_0_value",
+                "field_kind": "select",
+                "options": [
+                    {"text": "Select One", "value": ""},
+                    {"text": "Orange", "value": "Orange"},
+                    {"text": "Black", "value": "Black"},
+                ],
+            }
+        ],
     }
 
 
@@ -88,20 +99,20 @@ def test_explicit_user_value_promotes_only_unresolved_required_field_to_ready():
     assert item.resolution.eligible_for_autofill is True
 
 
-def test_user_required_value_is_not_semantically_rejudged_by_python():
+def test_user_required_value_still_passes_live_option_hard_guard():
+    # User values are not semantically re-judged, but they still go through the
+    # mechanical live option guard: a value the control cannot accept fails closed.
     live = _live_field()
     item = _blocked_item()
     plan = LiveFillPlan([item])
 
-    result = apply_required_overrides(
-        plan,
-        [live],
-        [{"field_id": field_id(live), "values": ["Purple"], "source_type": "user"}],
-    )
-
-    assert result["applied"] == 1
-    assert item.action == READY
-    assert item.resolution.answer_values == ["Purple"]
+    with pytest.raises(RequiredOverrideError, match="不属于当前 enabled live options"):
+        apply_required_overrides(
+            plan,
+            [live],
+            [{"field_id": field_id(live), "values": ["Purple"], "source_type": "user"}],
+        )
+    assert item.action == BLOCKED
 
 
 def test_user_override_cannot_promote_optional_unresolved_field():
@@ -128,32 +139,34 @@ def test_save_section_clicks_makro_even_when_old_inline_errors_are_rendered():
     before_click, after_click = source.split("save.first.click()", maxsplit=1)
 
     assert "visible_section_errors(" not in before_click
-    assert "collapsed_error_badges(" in after_click
+    # Errors are read only on the fail-closed path (section never collapsed).
     assert "visible_section_errors(" in after_click
 
 
-def test_rejected_save_reopens_same_section_to_expose_field_level_error():
+def test_save_boundary_is_collapse_and_never_reopens_the_section():
+    # Field-level persistence is proven later by save/reopen verification, so
+    # the Save primitive itself must not reopen or reinterpret completeness badges.
     source = inspect.getsource(save_section)
     after_click = source.split("save.first.click()", maxsplit=1)[1]
 
-    assert "open_section_for_edit(page, live)" in after_click
-    assert "expanded = find_section(page, section_title)" in after_click
-    assert "field_errors = visible_section_errors(page, expanded_path)" in after_click
-    assert "字段错误" in after_click
+    assert "collapsed_samples >= 2" in after_click
+    assert "open_section_for_edit(" not in after_click
+    assert "collapsed_error_badges(" not in after_click
 
 
-def test_production_photo_path_stages_one_transaction_then_saves_once():
+def test_production_photo_path_is_one_owned_transaction_per_image():
+    # Each image is staged, saved and verified before the next one, so a later
+    # failure can only cancel its own unsaved slot, never earlier successes.
     source = inspect.getsource(run_photos)
-    stage = source.index("adapter.upload_product_photos(")
+    loop = source.index("for index, image in enumerate(resolved):")
+    stage = source.index("adapter.upload_product_photos(", loop)
     save = source.index("adapter.save_section(PRODUCT_PHOTOS)", stage)
-    verify = source.index("expected_added=expected_new", save)
+    verify = source.index("expected_added=1", save)
 
-    assert stage < save < verify
-    assert 'report["save_count"] = 1' in source
-    assert 'report["staged"] = int(staged_payload.get("staged") or 0)' in source
-    assert 'report["persisted"] = final_count' in source
-    assert "[str(image) for image in pending]" in source
-    assert "expected_added=1" not in source
+    assert loop < stage < save < verify
+    assert "[str(image)]" in source[stage:save]
+    assert 'report["save_count"] += 1' in source
+    assert "_cancel_failed_photo_transaction(adapter, report, image=image)" in source
 
 
 def test_product_photos_uses_real_thumbnail_ids_and_shared_input_surface():
@@ -161,16 +174,11 @@ def test_product_photos_uses_real_thumbnail_ids_and_shared_input_surface():
     next_slot_source = inspect.getsource(_next_empty_photo_slot)
     select_source = inspect.getsource(_select_file_input)
 
-    assert PHOTO_SLOT_IDS == (
-        "thumbnail_0",
-        "thumbnail_1",
-        "thumbnail_2",
-        "thumbnail_3",
-        "thumbnail_4",
-    )
     assert '[id^="thumbnail_"]' in surface_source
-    assert 'input[type="file"]' in surface_source
-    assert "PHOTO_SLOT_IDS" in next_slot_source
+    assert 'input[type="file"]' in inspect.getsource(_raw_file_input)
+    # Slots come from the live surface snapshot, never a hard-coded id list.
+    assert "_slot_snapshot(page, section_path)" in next_slot_source
+    assert "PHOTO_SLOT_IDS" not in next_slot_source
     assert 'snapshot.get("is_empty")' in next_slot_source
     assert "_next_empty_photo_slot" in select_source
     assert "_DynamicPhotoFileTarget" in select_source

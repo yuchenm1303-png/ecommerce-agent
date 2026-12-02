@@ -54,7 +54,7 @@ def test_failure_diagnostic_keeps_newest_real_process_exception_and_redacts_secr
         artifact_roots=(tmp_path / "real-execution",),
     )
 
-    assert diagnostic["schema"] == 4
+    assert diagnostic["schema"] == 5
     assert diagnostic["diagnostic_sources"]["process_log"] is True
     assert diagnostic["diagnostic_sources"]["execution_report"] is True
     assert diagnostic["failed_stage"] == "验证附加描述"
@@ -117,7 +117,9 @@ def test_batch_prepare_keeps_full_python_traceback_in_the_local_log() -> None:
 
 def test_owner_telemetry_uses_independent_product_audits_with_real_failure_evidence() -> None:
     assert '"audit_scope": "batch_link"' in TELEMETRY
-    assert "self._batch_audit_ids: dict[str, str]" in TELEMETRY
+    # Audit ids are scoped per Makro account lane.
+    assert "def _batch_audit_ids(self) -> dict[str, str]:" in TELEMETRY
+    assert "self._batch_lane_state()[\"audit_ids\"]" in TELEMETRY
     assert "def _batch_job_result(" in TELEMETRY
     assert "process_log_path=_batch_process_log(job, event_type)" in TELEMETRY
     assert "artifact_roots=artifact_roots" in TELEMETRY

@@ -36,7 +36,30 @@ def _field(**updates):
         "controls": [],
     }
     field.update(updates)
+    if not field["controls"]:
+        field["controls"] = _default_live_controls(field)
     return field
+
+
+def _default_live_controls(field):
+    """Model the writable live control a real schema scan captures.
+
+    Required fallback is derived only from the live execution contract, so a
+    fixture without controls would (correctly) fail closed.
+    """
+    key = str(field["attribute_key"])
+    options = [{"text": str(item), "value": str(item)} for item in field.get("options") or []]
+    if options:
+        return [{"id": key, "name": f"{key}_0_value", "field_kind": "select", "options": options}]
+    qualifiers = [
+        {"text": str(item), "value": str(item)} for item in field.get("qualifier_options") or []
+    ]
+    if qualifiers:
+        return [
+            {"id": key, "name": f"{key}_0_value", "field_kind": "input", "type": "number"},
+            {"name": f"{key}_qualifier", "field_kind": "select", "options": qualifiers},
+        ]
+    return [{"id": key, "name": f"{key}_0_value", "field_kind": "input", "type": "text"}]
 
 
 def _blocked_item(field):
@@ -140,7 +163,9 @@ def test_selection_without_executable_option_fails_closed():
         ],
     )
 
-    with pytest.raises(RequiredOverrideError, match="selection 控件"):
+    # Every option disabled: the live contract itself is unsupported, so the
+    # fallback fails closed before any placeholder is considered.
+    with pytest.raises(RequiredOverrideError, match="无法自动兜底"):
         required_fallback_override(field)
 
 
@@ -243,3 +268,16 @@ def test_gui_manual_value_is_optional_and_reference_hud_never_gates_fill():
     assert "HUD 待确认" not in request
     assert "not self._all_required_confirmed()" not in request
     assert ".text()" not in merged
+
+
+def test_gui_required_panel_helpers_are_importable() -> None:
+    """Regression: the panel calls these helpers for every required gap.
+
+    A refactor once dropped their import while leaving the calls, which raised
+    NameError as soon as any required field was still blocked.
+    """
+
+    import gui.required_input_support as panel
+
+    assert callable(panel.price_decision_advisory)
+    assert callable(panel.is_user_decision_business_field)

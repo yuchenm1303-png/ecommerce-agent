@@ -26,7 +26,10 @@ def test_field_telemetry_is_observability_only_not_a_second_decision_gate() -> N
         "    def verify_resolved_field(", 1
     )[0]
     assert "_ensure_answer_value_slots(" in block
-    assert "if verification.status" not in block
+    # verification.status only drives the bounded reactive-rollback retry of the
+    # *same* approved answer (see test_makro_domain_reactive_convergence); it is
+    # never a skip/READY/BLOCKED decision.
+    assert 'if verification.status == "validated":' in block
     assert "skip" not in block.casefold()
     assert "READY" not in block
     assert "BLOCKED" not in block

@@ -64,7 +64,7 @@ def test_quick_batch_logs_are_bounded_and_full_text_refresh_is_coalesced() -> No
     for index in range(BATCH_LOG_MAX_LINES + 50):
         model.append_log(f"[JOB-001] line-{index}-" + ("x" * 4_000))
 
-    assert len(model._logs[job.job_id]) == BATCH_LOG_MAX_LINES
+    assert len(model._logs[model._log_key(job.job_id)]) == BATCH_LOG_MAX_LINES
     assert model._rows[0]["logText"] == original_text
     assert model._log_text_timer.isActive()
 

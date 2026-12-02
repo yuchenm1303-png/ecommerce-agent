@@ -88,16 +88,27 @@ def test_query_reset_never_requires_old_dom_to_disappear() -> None:
     page = FakePage()
     search = FakeSearch()
 
-    assert vertical_selection._close_vertical_search(search, page, wait_ms=800) is None
+    # Reset = clear the query, then close (Escape + blur); it never waits for
+    # the old DOM rows to disappear.
+    assert vertical_selection._reset_vertical_search(search, page, wait_ms=800) is None
     assert search.events[:3] == [
         ("fill", ""),
         ("press", "Escape"),
         ("evaluate", "el => el.blur()"),
     ]
     assert page.waits
-    source = inspect.getsource(vertical_selection._close_vertical_search)
-    assert "query_quiescence" not in source
-    assert "remaining_rows" not in source
+    for helper in (vertical_selection._close_vertical_search, vertical_selection._reset_vertical_search):
+        source = inspect.getsource(helper)
+        assert "query_quiescence" not in source
+        assert "remaining_rows" not in source
+
+
+def test_close_only_dismisses_without_clearing_query() -> None:
+    page = FakePage()
+    search = FakeSearch()
+
+    vertical_selection._close_vertical_search(search, page, wait_ms=800)
+    assert search.events[:2] == [("press", "Escape"), ("evaluate", "el => el.blur()")]
 
 
 def test_each_discovery_query_reacquires_search_and_starts_fresh_generation(monkeypatch) -> None:
@@ -108,7 +119,7 @@ def test_each_discovery_query_reacquires_search_and_starts_fresh_generation(monk
     monkeypatch.setattr(vertical_selection, "_vertical_search_input", lambda _page: search)
     monkeypatch.setattr(
         vertical_selection,
-        "_close_vertical_search",
+        "_reset_vertical_search",
         lambda *_args, **_kwargs: order.append("reset"),
     )
     monkeypatch.setattr(

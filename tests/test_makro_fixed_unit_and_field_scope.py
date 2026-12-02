@@ -99,6 +99,8 @@ def test_section_executor_no_longer_rolls_back_whole_card_on_one_field_failure()
     assert "transaction_failed" not in source
     assert "execution_incomplete" not in source
     assert 'report["status"] = "execution_failed_unsaved"' not in source
-    assert 'report["unsaved_values_preserved"] = True' in source
+    # Field failures never trigger a whole-section rollback.
+    assert "不做整栏回滚" in source
+    assert "没有回滚此前字段" in source
     assert 'report["status"] = "persisted_partial"' in source
     assert "仅该字段失败，继续处理同 section 的其他字段" in source

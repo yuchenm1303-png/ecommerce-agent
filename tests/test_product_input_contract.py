@@ -10,7 +10,8 @@ from app.product_input import validate_product_input
 
 def _manifest(tmp_path: Path, reference: str) -> Path:
     bootstrap = tmp_path / "bootstrap-source.json"
-    bootstrap.write_text("{}", encoding="utf-8")
+    # A pack must carry at least some usable evidence; an empty pack fails closed.
+    bootstrap.write_text(json.dumps({"visible_text": "Customer spec sheet"}), encoding="utf-8")
     path = tmp_path / "product-pack.json"
     path.write_text(
         json.dumps(

@@ -37,7 +37,7 @@ def test_live_schema_drift_fails_before_browser_write():
     planned = live_schema_payload([_field("package_length", "Length")])["fields"]
     current = [_field("package_length", "Length", required=False)]
 
-    with pytest.raises(RuntimeError, match="live schema 与当前 Makro 页面不一致"):
+    with pytest.raises(RuntimeError, match="live schema 与当前 Makro 页面执行合同不一致"):
         assert_live_schema_matches(planned, current)
 
 
@@ -76,6 +76,8 @@ def test_live_schema_preserves_nearby_context_for_fixed_unit_inputs():
             {
                 "id": "length",
                 "name": "length_0_value",
+                "field_kind": "input",
+                "type": "number",
                 "context_text": "Length * cm",
             }
         ],
@@ -84,6 +86,33 @@ def test_live_schema_preserves_nearby_context_for_fixed_unit_inputs():
     assert planned[0]["context_text"] == "Length * cm"
     assert planned[0]["qualifier_options"] == []
 
-    # Context is useful AI input but not stable browser schema identity.
+    # Cosmetic context changes that keep the same fixed unit are not drift.
+    cosmetic = [
+        {
+            **field,
+            "controls": [{**field["controls"][0], "context_text": "Length  *  cm | Enter length"}],
+        }
+    ]
+    assert_live_schema_matches(planned, cosmetic)
+
+
+def test_live_schema_drift_when_fixed_unit_disappears_from_context():
+    field = {
+        **_field("length", "Length"),
+        "controls": [
+            {
+                "id": "length",
+                "name": "length_0_value",
+                "field_kind": "input",
+                "type": "number",
+                "context_text": "Length * cm",
+            }
+        ],
+    }
+    planned = live_schema_payload([field])["fields"]
+
+    # The fixed unit is part of the execution contract; losing it changes how
+    # a value would be written, so the executor must fail closed.
     current = [{**field, "controls": [{**field["controls"][0], "context_text": "Length cm"}]}]
-    assert_live_schema_matches(planned, current)
+    with pytest.raises(RuntimeError, match="执行合同不一致"):
+        assert_live_schema_matches(planned, current)

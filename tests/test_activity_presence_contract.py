@@ -73,7 +73,9 @@ def test_activity_presence_has_refined_layered_progress_visuals_without_blur_eff
     assert "QRadialGradient" in ACTIVITY
     assert "track_h = 3.0" in ACTIVITY
     assert "display_percent / 100.0" in ACTIVITY
-    assert "This shimmer communicates liveness" in ACTIVITY
+    # Liveness shimmer is painted directly, not via a graphics effect.
+    assert "shimmer = QLinearGradient(" in ACTIVITY
+    assert "painter.setBrush(shimmer)" in ACTIVITY
     assert "self.meta" in ACTIVITY
     assert "QGraphicsBlurEffect" not in ACTIVITY
     assert "QGraphicsOpacityEffect" not in ACTIVITY

@@ -10,7 +10,7 @@ from app.product_input import validate_product_input
 from app.source_capture import _source_cache_key
 from app.supplier_url_identity import supplier_request_identity
 from app.providers.transient_retry import is_retryable_ai_error
-from gui.task_failure_diagnostics import collect_workflow_failure_diagnostic
+from gui.task_failure_diagnostics import collect_workflow_failure_diagnostic, collect_workflow_log_chunks
 
 
 def test_supplier_identity_preserves_exact_request_semantics() -> None:
@@ -37,7 +37,7 @@ def test_supplier_url_remains_primary_when_customer_files_supplement_it() -> Non
 
 def test_batch_runtime_keeps_lossless_disk_journal_bounded_preview_and_never_authorizes_qc() -> None:
     source = (Path(__file__).resolve().parents[1] / "gui" / "batch_runner.py").read_text(encoding="utf-8")
-    assert "deque(maxlen=BATCH_LOG_PENDING_LINES)" in source
+    assert "deque(maxlen=BATCH_LOG_PENDING_LINES)" in "".join(source.split())
     assert "emitted < BATCH_LOG_FLUSH_LINES" in source
     assert "journal.append(line)" in source
     assert "self.batch.send_to_qc = False" in source
@@ -80,11 +80,20 @@ def test_stage_log_is_canonical_and_integrity_checked(tmp_path: Path) -> None:
 
     diagnostic = collect_workflow_failure_diagnostic(workflow, fallback_stage="解析字段")
     stage_log = diagnostic["stage_log"]
-    encoded = "".join(stage_log["chunks"])
+    # Schema 5: raw log bytes never travel inside the compact audit; they are
+    # shipped as independently uploadable chunk records.
+    assert "chunks" not in stage_log
+    records = [
+        record
+        for record in collect_workflow_log_chunks(workflow)
+        if record["name"] == stage_log["name"]
+    ]
+    assert [record["chunk_index"] for record in records] == list(range(records[0]["chunk_count"]))
+    encoded = "".join(record["data"] for record in records)
     decoded = gzip.decompress(base64.b64decode(encoded)).decode("utf-8")
     data = decoded.encode("utf-8")
 
-    assert diagnostic["schema"] == 4
+    assert diagnostic["schema"] == 5
     assert diagnostic["truth_source"] == "stage_log"
     assert diagnostic["diagnostic_sources"]["stage_log"] is True
     assert diagnostic["diagnostic_sources"]["process_log"] is True

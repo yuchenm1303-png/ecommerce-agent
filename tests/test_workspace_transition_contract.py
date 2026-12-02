@@ -91,7 +91,7 @@ def test_layout_activation_remains_centralized_in_workspace_layout_owner() -> No
     assert "layout.activate()" in LAYOUT_OWNER
     assert "layout.activate()" not in TRANSITION
     assert 'getattr(owner, "prepare_page", None)' in TRANSITION
-    assert "self.prime_all()" in LAYOUT_OWNER
+    assert "def prepare_page(self, index: int) -> None:" in LAYOUT_OWNER
     assert "QEvent.Type.Resize" in LAYOUT_OWNER
     assert "QEvent.Type.Show" in LAYOUT_OWNER
 

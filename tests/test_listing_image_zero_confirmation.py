@@ -39,15 +39,34 @@ def _identity() -> dict[str, object]:
     }
 
 
+def _blind_facts() -> dict[str, object]:
+    fact = {
+        "visual_subject": "cordless drill",
+        "readable_identity": "18V",
+        "raw_colour_materials": "grey plastic",
+        "design_configuration": "pistol-grip drill",
+        "neutral_product_guess": "cordless drill",
+        "visual_uncertainty": "",
+        "presentation_quality": "plain product view",
+    }
+    return {"facts": {"image_01": dict(fact), "image_02": dict(fact)}, "summary": "blind facts"}
+
+
 def _ownership(classification: str = "EXACT_TARGET") -> dict[str, object]:
     return {
         "decisions": {
             "image_01": {
+                "target_conflicts": "",
+                "target_match_evidence": "frozen facts match the 18V drill",
+                "target_identity_gaps": "",
                 "classification": classification,
                 "confidence": 0.98,
                 "reason": "ownership decision for image 1",
             },
             "image_02": {
+                "target_conflicts": "",
+                "target_match_evidence": "frozen facts match the 18V drill",
+                "target_identity_gaps": "",
                 "classification": classification,
                 "confidence": 0.97,
                 "reason": "ownership decision for image 2",
@@ -115,6 +134,7 @@ def test_final_gallery_may_be_empty_without_a_recall_biased_rescue_pass(tmp_path
     provider = _SequenceProvider(
         [
             _identity(),
+            _blind_facts(),
             _ownership(),
             _ranking([], reason="No candidate is safe enough for automatic upload."),
         ]
@@ -124,11 +144,12 @@ def test_final_gallery_may_be_empty_without_a_recall_biased_rescue_pass(tmp_path
 
     assert result.selected == ()
     assert result.status == "ai_ranked_empty"
-    assert result.model_calls == 3
+    assert result.model_calls == 4
     assert [request["task"] for request in provider.requests] == [
         "infer_grounded_supplier_product_identity",
-        "classify_supplier_listing_image_ownership",
-        "verify_and_order_exact_supplier_gallery",
+        "observe_supplier_listing_images_blind",
+        "compare_blind_image_facts_to_target",
+        "order_identity_approved_supplier_gallery",
     ]
     assert all(request["task"] != "confirm_empty_supplier_listing_gallery" for request in provider.requests)
 
@@ -136,7 +157,7 @@ def test_final_gallery_may_be_empty_without_a_recall_biased_rescue_pass(tmp_path
     assert manifest["outputs"]["primary_source_listing_images"] == []
     assert manifest["listing_image_ranking"]["status"] == "ai_ranked_empty"
     assert manifest["listing_image_ranking"]["precision_first"] is True
-    assert manifest["total_model_calls"] == 3
+    assert manifest["total_model_calls"] == 4
 
 
 def test_semantic_ai_failure_clears_old_mechanical_gallery_before_raising(tmp_path: Path) -> None:

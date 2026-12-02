@@ -3,13 +3,17 @@ from __future__ import annotations
 import inspect
 
 from app.makro.photos import (
-    PHOTO_SLOT_IDS,
     _DynamicPhotoFileTarget,
     _photo_surface_is_ready,
     _select_file_input,
     _wait_for_photo_surface_ready,
     inspect_product_photos,
 )
+
+
+# Live Makro gallery slots are discovered at runtime; these ids only model a
+# typical five-slot surface for the fake state below.
+PHOTO_SLOT_IDS = tuple(f"thumbnail_{index}" for index in range(5))
 
 
 class FakeWaitPage:
@@ -26,22 +30,23 @@ def _state(slot_ids: list[str]) -> dict:
         "slots": [
             {
                 "id": slot_id,
+                "index": index,
                 "has_plus": True,
                 "has_check": False,
                 "image_sources": [],
             }
-            for slot_id in slot_ids
+            for index, slot_id in enumerate(slot_ids)
         ],
         "slot_count": len(slot_ids),
         "completion_count": 0,
-        "capacity": 5 if len(slot_ids) == 5 else None,
+        "capacity": 5,
         "empty_slot_ids": list(slot_ids),
         "file_inputs": [],
         "uploading": False,
     }
 
 
-def test_photo_surface_requires_all_five_fixed_roles():
+def test_photo_surface_requires_every_declared_live_slot():
     assert not _photo_surface_is_ready(_state(list(PHOTO_SLOT_IDS[:4])))
     assert _photo_surface_is_ready(_state(list(PHOTO_SLOT_IDS)))
 

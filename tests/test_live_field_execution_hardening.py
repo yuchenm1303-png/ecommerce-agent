@@ -70,16 +70,24 @@ def _item(field: dict[str, object], *, action: str = BLOCKED) -> LiveFillPlanIte
 
 
 @pytest.mark.parametrize(
-    ("label", "key", "control"),
+    ("label", "key", "control", "expected"),
     [
-        ("Pick Pack SLA", "shipping_days", {"name": "shipping_days", "type": "number", "field_kind": "input"}),
-        ("Air Flow Level", "air_flow_level", {"name": "air_flow_level", "type": "number", "field_kind": "input"}),
-        ("Unfamiliar Text", "unfamiliar_text", {"name": "unfamiliar_text", "type": "text", "field_kind": "input"}),
+        ("Pick Pack SLA", "shipping_days", {"name": "shipping_days", "type": "number", "field_kind": "input"}, "1"),
+        ("Air Flow Level", "air_flow_level", {"name": "air_flow_level", "type": "number", "field_kind": "input"}, "1"),
+        ("Unfamiliar Text", "unfamiliar_text", {"name": "unfamiliar_text", "type": "text", "field_kind": "input"}, "N/A"),
     ],
 )
-def test_required_fallback_is_disabled_for_every_control_family(label, key, control):
-    with pytest.raises(RequiredOverrideError, match="自动 N/A / 1 / 首选项兜底已禁用"):
-        required_fallback_override(_field(label, key, controls=[control]))
+def test_required_fallback_is_a_mechanical_placeholder_per_control_family(label, key, control, expected):
+    # Ordinary unresolved required fields keep the deterministic non-AI
+    # fallback derived only from the live control family (AGENTS.md).
+    payload = required_fallback_override(_field(label, key, controls=[control]))
+    assert payload["values"] == [expected]
+    assert payload["source_type"] == "fallback"
+
+
+def test_required_fallback_fails_closed_without_supported_live_control():
+    with pytest.raises(RequiredOverrideError, match="live execution contract 不受支持"):
+        required_fallback_override(_field("Air Flow Level", "air_flow_level"))
 
 
 def test_explicit_user_value_is_preserved_without_python_semantic_rewrite():
@@ -92,13 +100,29 @@ def test_explicit_user_value_is_preserved_without_python_semantic_rewrite():
     result = apply_required_overrides(
         LiveFillPlan([item]),
         [current],
-        [{"field_id": field_id(current), "values": ["N/A"], "source_type": "user"}],
+        [{"field_id": field_id(current), "values": ["12"], "source_type": "user"}],
     )
 
     assert result["applied"] == 1
     assert item.action == READY
-    assert item.resolution.answer_values == ["N/A"]
+    assert item.resolution.answer_values == ["12"]
     assert item.resolution.source_type == "user"
+
+
+def test_explicit_user_value_still_passes_live_numeric_hard_guard():
+    current = _field(
+        "Air Flow Level",
+        "air_flow_level",
+        controls=[{"name": "air_flow_level", "type": "number", "field_kind": "input"}],
+    )
+    item = _item(current)
+    with pytest.raises(RequiredOverrideError, match="不是有限数字"):
+        apply_required_overrides(
+            LiveFillPlan([item]),
+            [current],
+            [{"field_id": field_id(current), "values": ["N/A"], "source_type": "user"}],
+        )
+    assert item.action == BLOCKED
 
 
 def test_explicit_override_does_not_replace_current_ai_ready_decision():
@@ -114,17 +138,23 @@ def test_explicit_override_does_not_replace_current_ai_ready_decision():
     assert item.resolution.answer_values == ["already ready"]
 
 
-def test_legacy_automatic_override_is_ignored():
-    current = _field("Air Flow Level", "air_flow_level")
+def test_automatic_override_values_are_recomputed_from_live_contract():
+    current = _field(
+        "Air Flow Level",
+        "air_flow_level",
+        controls=[{"name": "air_flow_level", "type": "number", "field_kind": "input"}],
+    )
     item = _item(current)
+    # A stale/forged fallback payload value is never trusted as-is.
     result = apply_required_overrides(
         LiveFillPlan([item]),
         [current],
-        [{"field_id": field_id(current), "values": ["1"], "source_type": "fallback"}],
+        [{"field_id": field_id(current), "values": ["999"], "source_type": "fallback"}],
     )
-    assert result["applied"] == 0
-    assert result["ignored_automatic"] == 1
-    assert item.action == BLOCKED
+    assert result["applied"] == 1
+    assert item.action == READY
+    assert item.resolution.answer_values == ["1"]
+    assert item.resolution.source_type == "fallback"
 
 
 def test_makro_constraint_layer_is_semantic_noop():
