@@ -132,9 +132,8 @@ class RequiredInputSupport(QObject):
                     for row in advisory.get("rows") or []
                 )
                 tooltip += (
-                    "\n\n这是卖家经营决策，程序不会替你决定，也不会恢复旧的临时占位价。"
-                    "\n你可以现在提前填写；若留空，Full Step 3 运行到对应 Makro 字段时"
-                    "会暂停并在字段旁展开 HUD，等待你直接在 Makro 中输入。"
+                    "\n\n价格使用账号固定值：Base Price/MRP=6000，Selling Price=5000。"
+                    "\n如需本商品使用其他价格，可在这里手动覆盖；留空则自动使用固定值。"
                     f"\n{rows}"
                     f"\n\n{advisory.get('thought', '')}"
                 )
@@ -160,14 +159,15 @@ class RequiredInputSupport(QObject):
             )
             fallback_count = len(required) - decisions
             self.window.fields_hint.setText(
-                f"READY={result.ready} · {decisions} 个经营决策待确认"
-                + (f" · {fallback_count} 个普通必填可兜底" if fallback_count else "")
+                f"READY={result.ready}"
+                + (f" · {decisions} 个价格字段可手动覆盖" if decisions else "")
+                + (f" · {fallback_count} 个必填可自动兜底" if fallback_count else "")
             )
             self.window.real_policy_hint.setText(
-                "价格等经营决策必须由你明确确认：可在这里提前填，也可留空，"
-                "让真实执行到 Makro 字段时用 HUD 等待你现场输入；程序不会使用临时占位价。"
+                "价格默认使用账号固定值（MRP 6000 / Selling Price 5000），可在这里手动覆盖。"
                 + (
-                    f"其余 {fallback_count} 个普通 required 字段仍保留现有机械兜底。"
+                    f"其余 {fallback_count} 个未解决的 required 字段（包括 Model Name 等关键字段）"
+                    "留空时会按 live 控件自动兜底（文本 N/A、数值 1、选项取第一个可用值）。"
                     if fallback_count
                     else ""
                 )

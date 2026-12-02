@@ -49,8 +49,7 @@ AI 负责跨语言理解、页面规格/variant 关系、packaging/body/mount sc
 - Model Name、Description、Keywords 等文案字段可以基于已解析事实和 offer intent 做 grounded synthesis；
 - Sales Package 表示**本次买家实际收到的物品清单**，有 offer intent 时优先按该销售套装消歧，再与 exact supplier evidence 协调；不得按品类常识补“标准配件”；
 - EAN/GTIN、Certifications 等 exact/compliance 字段禁止 best-effort 编造；
-- Model Name、Sales Package、EAN/Certification 以及 live schema 明确标记为标题组成属性的关键 required 字段，禁止使用 `N/A` / `1` / 随机 option 作为通用兜底；仍未解决时必须让用户确认；
-- 其他普通 unresolved required 字段保留现有 deterministic non-AI fallback + live hard guard 行为；
+- 所有 unresolved required 字段（包括 Model Name、Sales Package、EAN/Certification 等关键字段）统一走 deterministic non-AI fallback：按 live 控件族填文本 `N/A` / 数值 `1` / 第一个 enabled live option，再经过 live hard guard；控件不受支持时 fail closed。AI/Web 仍不得编造这些字段的值；
 - 标准规格标点如 `USB-C`、`2-in-1`、`220-240 V` 可以保留；禁止无意义装饰符号和不受证据支持的医疗/营销声明。
 
 ## Web Fill
@@ -69,9 +68,9 @@ Makro SKU ID 是 seller-controlled identifier，不是 supplier SKU、不是 lis
 
 其他 business fields（价格、库存、MOQ、Fulfilment、Shipping SLA、Listing Status、Selling Region 等）只能来自明确 seller/business/config/rule 输入；缺失就 blocked，不允许 AI/Web 猜。
 
-**Base Price / MRP 与 Selling Price 是显式 seller decision，不是 account fixed default。** 禁止恢复测试期的固定 6000 / 5000，也禁止落入通用 numeric `1` required fallback。Single 中用户可以在 GUI 提前确认；也可以留空进入真实执行：canonical executor 必须在任何正式字段写入前打开精确 Makro live section，用现有 Visual HUD 在目标价格控件旁展示只读参考/关系约束，并等待该控件的 trusted human `input/change`。HUD 永远 `pointer-events:none`，不得替用户点击或定价。采集到值后先 Cancel 临时 section 事务，再把该值作为 `source_type=user` required override 走现有 hard validation、价格关系校验、正式写入、Save/reopen verification。Selling Price > Base Price/MRP 必须 fail closed。Batch 也复用同一 executor/runtime decision gate，不允许另建默认价格旁路。
+**Base Price / MRP 与 Selling Price 使用账号固定默认值：MRP = 6000，Selling Price = 5000**（`app/business_fields.py` 的 `FIXED_COMMERCIAL_ACCOUNT_DEFAULTS`，`source_type=config`）。Single / Batch 都直接使用该值，真实执行不暂停等待人工定价；Visual HUD 只做只读参考，永远 `pointer-events:none`，不得改变填写流程。用户可在 GUI 中以 `source_type=user` 显式覆盖某个商品的价格，覆盖值同样走 hard validation、价格关系校验、正式写入、Save/reopen verification。Selling Price > Base Price/MRP 必须 fail closed。
 
-当前 live schema 已明确知道哪些字段 `required=true`。正常 Resolver/Web/content policy 跑完后：关键 protected required 字段必须由用户显式确认；普通 required 字段可以继续走现有 deterministic non-AI fallback。所有用户值/兜底值都只经过当前 Makro option/unit/field hard guards，不得触发第二轮 AI/Web 搜索。
+当前 live schema 已明确知道哪些字段 `required=true`。正常 Resolver/Web/content policy 跑完后：仍未解决的 required 字段（含关键字段）走 deterministic non-AI fallback；用户也可以在 GUI 中显式提供值。所有用户值/兜底值都只经过当前 Makro option/unit/field hard guards，不得触发第二轮 AI/Web 搜索。
 
 ## Python 只能守机械边界
 
@@ -89,7 +88,7 @@ Makro SKU ID 是 seller-controlled identifier，不是 supplier SKU、不是 lis
 
 `makro_preview_listing.py` 仅保留底层成熟浏览器 helper/旧兼容 CLI，不再作为新商品生产入口。
 
-**Fill Plan 的 READY 是最终写入许可。** 生产 executor 只保留“当前 live field 必须唯一匹配”这一写错位置防线；不得再用“当前控件看起来已有值”之类的二次判断把 READY 静默跳过。protected required 若未确认，必须在真实写入前 fail closed。
+**Fill Plan 的 READY 是最终写入许可。** 生产 executor 只保留“当前 live field 必须唯一匹配”这一写错位置防线；不得再用“当前控件看起来已有值”之类的二次判断把 READY 静默跳过。required 字段若既无答案、又无法按 live 控件生成合法兜底，必须在真实写入前 fail closed。
 
 `input[type=file].files > 0` 不等于图片上传成功。Product Photos 每次执行必须先读取当前 live completion/capacity，再把明确的 `--upload-image` 限定到当前真实剩余槽位。对**本次实际进入事务的图片子集**仍必须逐张确认 N/N staged，且一次 Save 后验证 completion count；上传、Save、持久化验证失败一律 fail closed。若用户明确请求的图片数量超过 live gallery 剩余容量，不允许把容量不足伪装成上传失败，也不允许删除/覆盖已有图片腾位置：只上传当前可容纳子集，剩余路径必须以 `request_status=capacity_limited` / `skipped_no_capacity`、`omitted_due_capacity` 和 warning 明确记录。只要最终 gallery 已有至少 1 张持久化图片，纯容量饱和不应把已成功持久化的 Step 3 草稿判成整单 FAILED。offer intent 只允许调整候选图片顺序，不能绕过上述事务和持久化校验。
 
