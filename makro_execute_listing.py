@@ -45,13 +45,32 @@ from app.makro.visual_execution_hud import (
 from app.required_overrides import apply_required_overrides, load_required_overrides
 from app.semantic_grounding import build_grounding_catalog
 from app.task_control import initialize_task_control, safe_pause_point
+from app.makro.photo_acceptance import harden_completion_result, harden_execution_outcome
 from makro_preview_listing import (
     _assert_clean_step3_start,
     _assert_single_listing_tab,
     _blocked_reason_summary,
-    _completion_summary,
+    _completion_summary as _base_completion_summary,
     _totals,
 )
+
+
+# Makro Product Photos is mandatory for a persistable listing. The gate is part
+# of this canonical executor itself, so every entrypoint (GUI host, packaged
+# worker, direct CLI) classifies a zero-photo draft identically. The flag keeps
+# the legacy ``install_executor_photo_guards`` hook a no-op for this module.
+_photo_acceptance_guards_installed = True
+
+
+def _completion_summary(
+    section_reports: list[dict[str, Any]],
+    photo_report: dict[str, Any] | None,
+    plan_summary: dict[str, Any],
+) -> dict[str, Any]:
+    return harden_completion_result(
+        _base_completion_summary(section_reports, photo_report, plan_summary),
+        photo_report,
+    )
 
 
 _FATAL_SECTION_STATUSES = {
@@ -62,6 +81,19 @@ _FATAL_SECTION_STATUSES = {
 
 
 def _execution_outcome(
+    section_reports: list[dict[str, Any]],
+    photo_report: dict[str, Any] | None,
+    completion: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Classify process health, including the mandatory Product Photos gate."""
+
+    return harden_execution_outcome(
+        _field_execution_outcome(section_reports, photo_report, completion),
+        photo_report,
+    )
+
+
+def _field_execution_outcome(
     section_reports: list[dict[str, Any]],
     photo_report: dict[str, Any] | None,
     completion: dict[str, Any] | None,

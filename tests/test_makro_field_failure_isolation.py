@@ -87,7 +87,35 @@ def test_strict_complete_run_without_field_issues_is_success():
         }
     ]
 
-    outcome = _execution_outcome(reports, None, _completion(complete=True))
+    photos = {
+        "requested": 1,
+        "status": "persisted_verified",
+        "persistence": {"status": "persisted_verified", "final_count": 1},
+    }
+    outcome = _execution_outcome(reports, photos, _completion(complete=True))
 
     assert outcome["status"] == "success"
     assert outcome["process_success"] is True
+
+
+def test_strict_complete_fields_without_persisted_photo_is_never_success():
+    """Product Photos is mandatory; the canonical executor enforces it itself."""
+
+    reports = [
+        {
+            "section": "Product Description",
+            "status": "persisted_verified",
+            "candidate_count": 11,
+            "persisted_verified": 11,
+            "validation_failed": 0,
+            "fill_error": 0,
+            "persisted_validation_failed": 0,
+            "optional_prewrite_skipped": 0,
+        }
+    ]
+
+    outcome = _execution_outcome(reports, None, _completion(complete=True))
+
+    assert outcome["status"] == "partial_success"
+    assert outcome["reason"] == "mandatory_product_photo_missing"
+    assert outcome["strict_acceptance_complete"] is False

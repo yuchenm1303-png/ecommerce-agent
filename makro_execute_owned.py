@@ -15,15 +15,10 @@ from collections.abc import Sequence
 from app.browser_session import DEFAULT_CDP_PORT
 from app.cdp_automation_health import poison_matches_current_generation
 from app.cdp_transport_lane import exclusive_cdp_transport_lane
-from app.makro.photo_acceptance import install_executor_photo_guards
 import makro_execute_listing as _executor
 
-
-# Makro Product Photos is mandatory for a persistable listing. Install the
-# canonical gate before any execution entrypoint can classify a zero-photo draft
-# as strict success. The guard is idempotent and preserves already-persisted
-# gallery images when no new upload is required.
-install_executor_photo_guards(_executor)
+# The mandatory Product Photos gate lives inside ``makro_execute_listing``
+# itself, so this host and the direct CLI classify outcomes identically.
 
 
 def _cdp_port(argv: Sequence[str]) -> int:
