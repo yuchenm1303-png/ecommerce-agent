@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import faulthandler
+import logging
 import json
 import os
 import platform
@@ -121,7 +122,19 @@ def _write_active() -> None:
 
 
 def _exception_payload(exc_type: type[BaseException], exc: BaseException, tb: Any) -> dict[str, str]:
-    text = "".join(traceback.format_exception(exc_type, exc, tb))
+    # Bound the frames: formatting a full RecursionError stack can itself exceed
+    # the recursion limit, which previously lost the crash report entirely.
+    try:
+        text = "".join(traceback.format_exception(exc_type, exc, tb, limit=-80))
+    except Exception:
+        try:
+            frames = traceback.extract_tb(tb)[-20:]
+            text = "".join(
+                f'  File "{frame.filename}", line {frame.lineno}, in {frame.name}\n'
+                for frame in frames
+            ) + f"{getattr(exc_type, '__name__', exc_type)}: {exc}\n"
+        except Exception:
+            text = f"{getattr(exc_type, '__name__', exc_type)}: <traceback unavailable>\n"
     return {
         "type": getattr(exc_type, "__name__", str(exc_type))[:160],
         "message": str(exc)[:2_000],
@@ -130,12 +143,27 @@ def _exception_payload(exc_type: type[BaseException], exc: BaseException, tb: An
 
 
 def _handle_unhandled(exc_type: type[BaseException], exc: BaseException, tb: Any) -> None:
-    with _lock:
-        if _active is not None:
-            _active["stage"] = "unhandled_exception"
-            _active["exception"] = _exception_payload(exc_type, exc, tb)
-            _write_active()
-    _original_excepthook(exc_type, exc, tb)
+    try:
+        with _lock:
+            if _active is not None:
+                _active["stage"] = "unhandled_exception"
+                _active["exception"] = _exception_payload(exc_type, exc, tb)
+                _write_active()
+    except Exception:
+        pass
+    try:
+        logging.getLogger("crash").critical(
+            "unhandled %s: %s\n%s",
+            getattr(exc_type, "__name__", exc_type),
+            exc,
+            (_active or {}).get("exception", {}).get("traceback", ""),
+        )
+    except Exception:
+        pass
+    try:
+        _original_excepthook(exc_type, exc, tb)
+    except Exception:
+        pass
 
 
 def _handle_thread_exception(args: Any) -> None:
@@ -215,6 +243,12 @@ def start_crash_diagnostics() -> dict[str, Any] | None:
 
 
 def mark_startup_stage(stage: str) -> None:
+    try:
+        from app.startup_report import record_stage
+
+        record_stage(stage)
+    except Exception:
+        pass
     with _lock:
         if _active is None:
             return

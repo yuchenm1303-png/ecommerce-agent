@@ -57,11 +57,25 @@ def _complete_update_e2e_probe() -> bool:
     return True
 
 
+def _open_session_log(name: str) -> None:
+    try:
+        from app.runtime_logging import install_process_log
+
+        install_process_log(name)
+    except Exception:
+        pass
+
+
 def main() -> int:
     if "--internal-velopack-check" in sys.argv[1:]:
+        _open_session_log("update-check")
         from app.velopack_runtime import run_update_check_worker
 
         return run_update_check_worker()
+
+    # First thing: the packaged GUI has no console, so give stdout/stderr and
+    # logging a durable home before anything else can fail.
+    _open_session_log("gui")
 
     try:
         pending_crash = start_crash_diagnostics()
@@ -89,6 +103,13 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
+
+    try:
+        from app.runtime_logging import install_qt_message_handler
+
+        install_qt_message_handler()
+    except Exception:
+        pass
 
     # Qt must exist before any product-facing GUI module graph is imported. This
     # gives Windows a real, paintable process surface immediately after launch
@@ -390,6 +411,21 @@ def main() -> int:
     QTimer.singleShot(80, startup.close)
     QTimer.singleShot(160, startup.deleteLater)
     mark_startup_stage("running")
+
+    def _finish_startup_report() -> None:
+        # Runs after deferred extensions (QTimer.singleShot(0)) had their turn.
+        try:
+            from app.startup_report import degraded_summary_line, finish
+
+            finish()
+            line = degraded_summary_line()
+            append = getattr(window, "_append_log", None)
+            if line and callable(append):
+                append(line)
+        except Exception:
+            pass
+
+    QTimer.singleShot(3000, _finish_startup_report)
 
     if pending_crash is not None and access_session.enforced:
         QTimer.singleShot(

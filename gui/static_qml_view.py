@@ -714,6 +714,16 @@ class StaticQmlViewController(QObject):
         self._quick_active = False
         self._resume_legacy_fallback()
         message = reason.strip() or "unknown QML creation failure"
+        try:
+            from app.startup_report import record_degraded
+
+            record_degraded(
+                "Qt Quick 界面",
+                message,
+                impact="已回退到兼容显示模式；常见原因是显卡驱动、虚拟机或远程桌面",
+            )
+        except Exception:
+            pass
         print(
             "[static-qml] unified Quick scene unavailable; keeping legacy presentation:\n"
             + message,
