@@ -159,20 +159,33 @@ class SakanaToyController(QObject):
         if sys.platform == "win32":
             creationflags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
-        log_path = runtime_root() / "logs" / "sakana-launcher.log"
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        if self._log_handle is not None:
-            self._log_handle.close()
-        self._log_handle = log_path.open("ab")
-        self._process = subprocess.Popen(
-            self._child_command(),
-            cwd=str(_REPO_ROOT) if not is_frozen() else None,
-            stdin=subprocess.DEVNULL,
-            stdout=self._log_handle,
-            stderr=subprocess.STDOUT,
-            creationflags=creationflags,
-            close_fds=True,
-        )
+        try:
+            command = self._child_command()
+            log_path = runtime_root() / "logs" / "sakana-launcher.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            if self._log_handle is not None:
+                self._log_handle.close()
+            self._log_handle = log_path.open("ab")
+            self._process = subprocess.Popen(
+                command,
+                cwd=str(_REPO_ROOT) if not is_frozen() else None,
+                stdin=subprocess.DEVNULL,
+                stdout=self._log_handle,
+                stderr=subprocess.STDOUT,
+                creationflags=creationflags,
+                close_fds=True,
+            )
+        except (OSError, RuntimeError) as exc:
+            # A decorative helper must never surface as an unhandled exception.
+            self._process = None
+            self._launch_attempts = 99
+            try:
+                from app.startup_report import record_degraded
+
+                record_degraded("桌面角色", exc, impact="桌面角色不显示，其他功能不受影响")
+            except Exception:
+                pass
+            return
         self._launch_attempts += 1
         self._health_timer.start(700)
 
