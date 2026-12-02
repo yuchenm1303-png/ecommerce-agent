@@ -131,3 +131,29 @@ def test_job_card_classifies_only_failed_jobs() -> None:
     # Unknown failures stay verbatim so no information is hidden.
     assert job_error_display("FAILED", ACCOUNT_BROWSER_ATTR) == ACCOUNT_BROWSER_ATTR
     assert job_error_display("FAILED", "") == ""
+
+
+def test_error_dialog_offers_diagnostic_export(monkeypatch) -> None:
+    pytest.importorskip("PySide6")
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    import gui.error_dialog as dialog
+
+    QApplication.instance() or QApplication([])
+    exported: list[str] = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: 0)
+    monkeypatch.setattr(
+        QMessageBox,
+        "clickedButton",
+        lambda box: next(b for b in box.buttons() if b.text() == "导出诊断包"),
+    )
+    monkeypatch.setattr(dialog, "export_diagnostic_bundle", lambda parent, note="": exported.append(note))
+
+    dialog.show_error(None, "批量准备无法启动", SETUP_ACCESS_DENIED)
+
+    assert len(exported) == 1
+    assert "批量准备无法启动" in exported[0]
+    assert "os error 5" in exported[0]
