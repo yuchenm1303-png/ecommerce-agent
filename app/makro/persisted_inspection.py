@@ -16,17 +16,14 @@ from .coverage import (
     PASS,
     SKIPPED_EXISTING,
     CoverageResult,
-    _equivalent,
     _match_field,
-    _read_control,
-    _unique_visible_locator,
     _value_controls,
-    _write_control,
     exercise_live_field,
     field_shape,
     semantic_field_is_empty,
     summarize_results,
 )
+from .field_engine import fill_control, read_control, values_equivalent
 from .direct_visual_hold import _listing_fields, _open_section
 from .listing_preflight import CORE_FORM_SECTIONS
 from .sections import cancel_section, save_section, visible_section_errors
@@ -123,8 +120,6 @@ def _apply_save_safe_overrides(
         if not values:
             continue
         control = values[0]
-        locator, selector = _unique_visible_locator(adapter.page, section_path, control)
-
         if str(control.get("field_kind") or "") == "select":
             options = [
                 str(option.get("text") or option.get("value") or "").strip()
@@ -134,14 +129,14 @@ def _apply_save_safe_overrides(
             if candidate not in options:
                 continue
 
-        _write_control(adapter.page, locator, control, candidate)
-        immediate = _read_control(locator, control)
+        # Same production Field Engine write/readback path as coverage.py.
+        selector = fill_control(adapter.page, control, candidate, section_path)
+        immediate = read_control(adapter.page, control, section_path, timeout_ms=3_000)
         adapter.page.wait_for_timeout(recheck_wait_ms)
-        locator2, _ = _unique_visible_locator(adapter.page, section_path, control)
-        settled = _read_control(locator2, control)
+        settled = read_control(adapter.page, control, section_path, timeout_ms=3_000)
         if not (
-            _equivalent(candidate, immediate, control)
-            and _equivalent(candidate, settled, control)
+            values_equivalent(control, candidate, immediate)
+            and values_equivalent(control, candidate, settled)
         ):
             raise RuntimeError(
                 f"save-safe override 回读失败：{key} expected={candidate!r}, "
