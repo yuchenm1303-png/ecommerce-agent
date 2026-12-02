@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QComboBox, QLineEdit, QMessageBox
 
 from .batch_lifecycle import install_batch_lifecycle
 from .readonly_runner import RunnerConfig
+from .error_dialog import show_error
 
 
 _INTENT_SIDECAR = "listing-intent.json"
@@ -161,7 +162,7 @@ class ListingOfferHardening:
                 )
                 _workspace.open_batch_button.setEnabled(True)
             except Exception as exc:
-                QMessageBox.critical(_workspace, "批量准备无法启动", str(exc))
+                show_error(_workspace, "批量准备无法启动", exc, critical=True)
             finally:
                 self.controller._listing_offer_pending_intents = []
 

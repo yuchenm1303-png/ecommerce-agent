@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 
 from .readonly_runner import ReadOnlyRunner, RunnerConfig
 from .result_loader import PhaseStats, RunResult
+from .error_dialog import show_error
 
 
 APP_STYLE = r"""
@@ -713,7 +714,7 @@ class MainWindow(QMainWindow):
             self.runner.start(config)
             self.open_run_button.setEnabled(True)
         except Exception as exc:
-            QMessageBox.critical(self, "无法开始只读测试", str(exc))
+            show_error(self, "无法开始只读测试", exc, critical=True)
 
     def _set_running(self, running: bool) -> None:
         self.start_button.setEnabled(not running)
@@ -844,7 +845,7 @@ class MainWindow(QMainWindow):
             )
 
     def _run_failed(self, message: str) -> None:
-        QMessageBox.warning(self, "只读测试未完成", message)
+        show_error(self, "只读测试未完成", message)
 
     def _open_run_dir(self) -> None:
         run_dir = self.runner.run_dir

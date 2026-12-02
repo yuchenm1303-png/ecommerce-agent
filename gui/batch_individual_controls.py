@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from .batch_model import BatchJob, normalize_batch_concurrency
 from .listing_offer_support import _clean_intent, _write_intent_sidecar
 from .readonly_runner import RunnerConfig
+from .error_dialog import show_error
 
 
 _TERMINAL = {"DONE", "REVIEW", "FAILED", "STOPPED"}
@@ -235,7 +236,7 @@ class BatchIndividualControls(QObject):
             self.controller._persist_emit(immediate=True)
             self._pump_lanes()
         except Exception as exc:
-            QMessageBox.critical(self.workspace, "单独启动失败", str(exc))
+            show_error(self.workspace, "单独启动失败", exc, critical=True)
 
     def _append_job(self, url: str, config: RunnerConfig) -> BatchJob:
         batch = self.controller.batch

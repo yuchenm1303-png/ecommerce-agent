@@ -12,11 +12,11 @@ from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QHBoxLayout,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QWidget,
 )
+from .error_dialog import show_error
 
 
 class FieldTableTransfer(QObject):
@@ -193,7 +193,7 @@ class FieldTableTransfer(QObject):
         try:
             self._write_csv(path, self._headers(self.table), rows)
         except OSError as exc:
-            QMessageBox.warning(self.window, "字段表导出失败", str(exc))
+            show_error(self.window, "字段表导出失败", exc)
             return
         self._flash_button(self.export_button, f"已导出 {len(rows)} 行", "导出 CSV")
 

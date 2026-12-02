@@ -29,6 +29,7 @@ from app.image_optimization_gate import (
     image_optimization_enabled,
     set_image_optimization_enabled,
 )
+from .error_dialog import show_error
 
 
 _RUNTIME_KEY_ENV = "AI_API_KEY"
@@ -220,7 +221,7 @@ class AISettingsContent(QWidget):
         try:
             settings = load_ai_service_settings()
         except Exception as exc:
-            QMessageBox.warning(self, "AI 设置读取失败", str(exc))
+            show_error(self, "AI 设置读取失败", exc)
             settings = AIServiceSettings()
         self.base_url.setText(settings.base_url)
         self.model.setText(settings.model)
@@ -334,7 +335,7 @@ class AISettingsContent(QWidget):
             if not has_ai_service_key(normalized):
                 raise ValueError("请填写你自己的 API Key。")
         except Exception as exc:
-            QMessageBox.critical(self, "AI 设置无法保存", str(exc))
+            show_error(self, "AI 设置无法保存", exc, critical=True)
             return
 
         self._set_key_state(True)

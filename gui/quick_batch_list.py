@@ -26,6 +26,7 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtWidgets import QBoxLayout, QFrame, QMainWindow, QSizePolicy, QWidget
 
 from .batch_log_buffer import BATCH_LOG_PREVIEW_CHARS, display_log_line, log_buffer
+from app.error_catalog import job_error_display
 
 
 _JOB_LOG_LINE = re.compile(r"^\[(JOB-\d+)(?:\s*·[^\]]+)?\]\s?(.*)$")
@@ -696,7 +697,11 @@ class QuickBatchList(QAbstractListModel):
                 f"{_STATUS_LABELS.get(status, status)}  ·  "
                 f"{str(getattr(job, 'stage_detail', '') or _STATUS_LABELS.get(status, status))}"
             ),
-            "errorText": interaction_reason if waiting_source else str(getattr(job, "error", "") or ""),
+            "errorText": (
+                interaction_reason
+                if waiting_source
+                else job_error_display(status, getattr(job, "error", ""))
+            ),
             "logPreview": log_preview,
             "detailsText": self._details_text(job),
             "logText": (

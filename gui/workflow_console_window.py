@@ -21,6 +21,7 @@ from .console_window import MainWindow as ConsoleMainWindow
 from .readonly_runner import RunnerConfig
 from .real_execution import FULL_STEP3
 from .result_loader import RunResult, latest_resolver_manifest
+from .error_dialog import show_error
 
 
 _STAGE_LABELS = {
@@ -305,7 +306,7 @@ class WorkflowMainWindow(ConsoleMainWindow):
             self.runner.start(config, mode=mode)
             self.open_run_button.setEnabled(True)
         except Exception as exc:
-            QMessageBox.critical(self, "无法开始测试", str(exc))
+            show_error(self, "无法开始测试", exc, critical=True)
 
     def _set_running(self, running: bool) -> None:
         super()._set_running(running)

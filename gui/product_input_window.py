@@ -26,6 +26,7 @@ from .product_pack_review import ProductPackReviewDialog
 from .readonly_runner import RunnerConfig
 from .result_loader import RunResult
 from .workflow_console_window import WorkflowMainWindow
+from .error_dialog import show_error
 
 
 _PRODUCT_PACK_FILTER = (
@@ -443,7 +444,7 @@ class ProductInputWorkflowMainWindow(WorkflowMainWindow):
             self.runner.start(config, mode="full")
             self.open_run_button.setEnabled(True)
         except Exception as exc:
-            QMessageBox.critical(self, "无法开始资料包任务", str(exc))
+            show_error(self, "无法开始资料包任务", exc, critical=True)
 
     @staticmethod
     def _pack_listing_images(result: RunResult) -> tuple[Path, ...]:
@@ -501,7 +502,7 @@ class ProductInputWorkflowMainWindow(WorkflowMainWindow):
             dialog = ProductPackReviewDialog(result, self)
             dialog.exec()
         except Exception as exc:
-            QMessageBox.warning(self, "无法打开资料解析结果", str(exc))
+            show_error(self, "无法打开资料解析结果", exc)
             return
         if dialog.confirmed_count:
             self.fields_hint.setText(

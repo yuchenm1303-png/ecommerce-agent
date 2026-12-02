@@ -33,6 +33,8 @@ from .batch_model import (
 from .batch_runner import BatchController
 from .batch_log_buffer import BATCH_LOG_PREVIEW_CHARS, display_log_line, log_buffer
 from .readonly_runner import RunnerConfig
+from .error_dialog import show_error
+from app.error_catalog import job_error_display
 
 
 _STAGE_LABELS = {
@@ -275,7 +277,8 @@ class BatchJobCard(QFrame):
             + (f"  ·  {updated}" if updated else "")
         )
         self.error_label.setVisible(bool(job.error))
-        self.error_label.setText(job.error or "")
+        self.error_label.setText(job_error_display(job.status, job.error))
+        self.error_label.setToolTip(job.error or "")
         self.open_dir_button.setEnabled(bool(job.run_dir))
         self.open_url_button.setEnabled(bool(job.product_url))
         self._update_details_meta()
@@ -669,7 +672,7 @@ class BatchWorkspace(QWidget):
             self.controller.start_prepare(urls, config, prepare_concurrency=int(self.worker_count.value()))
             self.open_batch_button.setEnabled(True)
         except Exception as exc:
-            QMessageBox.critical(self, "批量准备无法启动", str(exc))
+            show_error(self, "批量准备无法启动", exc, critical=True)
 
     def _start_execution(self) -> None:
         if self.busy_guard():
@@ -706,7 +709,7 @@ class BatchWorkspace(QWidget):
                 execute_concurrency=int(self.worker_count.value()),
             )
         except Exception as exc:
-            QMessageBox.critical(self, "批量填写无法启动", str(exc))
+            show_error(self, "批量填写无法启动", exc, critical=True)
 
     @staticmethod
     def _retire_job_card(card: BatchJobCard) -> None:
