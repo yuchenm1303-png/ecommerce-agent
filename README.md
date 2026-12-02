@@ -17,7 +17,7 @@ Makro Marketplace Seller Center 的商品资料采集、AI 字段补全、只读
 5. Web 同时获得 exact URL、原始供应商页面证据和 Local 已知字段，避免只凭 `M8` 这类通用型号串商品。
 6. Python citation guard 只验证引用的 source address 是否真实存在，不逐字匹配 evidence_text，也不在 AI 后面重新判断商品语义。
 7. 不存在 Product Profile、Final Resolve、Python 商品语义复核或循环复核。
-8. Makro SKU 是 seller-controlled identifier，根据商品 URL 稳定生成，不参与 AI 商品理解。
+8. Makro SKU 是 seller-controlled identifier，每次 listing attempt 机械生成一个新的 12 位数字值，不参与 AI 商品理解。
 
 ## Stage 0 — Source Capture
 
@@ -76,7 +76,7 @@ Web prompt 明确规定：只有同一个通用型号名不构成同款证据；
 
 ## Makro SKU / Business fields
 
-`app/business_fields.py` 根据 exact product URL 生成稳定 12 位数字 SKU；query/tracking 参数变化不改变结果。
+`app/business_fields.py` 为每次 listing attempt 生成一个新的随机 12 位数字 SKU（`secrets` 随机空间），同一 run 内复用同一个值，避免重试阶段漂移；它不由商品 URL 推导。
 
 SKU 不进入商品搜索或 AI 身份判断。
 
