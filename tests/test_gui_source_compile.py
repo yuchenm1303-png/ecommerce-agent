@@ -50,11 +50,9 @@ GUI_SOURCES = [
     PROJECT_ROOT / "gui" / "startup_entrance.py",
     PROJECT_ROOT / "gui" / "startup_entrance_stability.py",
     PROJECT_ROOT / "gui" / "ui_data_optimizations.py",
-    PROJECT_ROOT / "gui" / "restore_snapshot.py",
     PROJECT_ROOT / "gui" / "workspace_transition.py",
     PROJECT_ROOT / "gui" / "card_details.py",
     PROJECT_ROOT / "gui" / "card_details_fast.py",
-    PROJECT_ROOT / "gui" / "static_modal_interaction.py",
     PROJECT_ROOT / "gui" / "console_summary_mode.py",
     PROJECT_ROOT / "gui" / "nekro_card_fx.py",
     PROJECT_ROOT / "gui" / "nekro_effects.py",
@@ -64,6 +62,8 @@ GUI_SOURCES = [
 
 
 def test_gui_python_sources_compile_without_importing_pyside() -> None:
-    for path in GUI_SOURCES:
+    # The curated list documents key entrypoints; every gui/*.py must compile too.
+    sources = dict.fromkeys([*GUI_SOURCES, *sorted((PROJECT_ROOT / "gui").glob("*.py"))])
+    for path in sources:
         source = path.read_text(encoding="utf-8")
         compile(source, str(path), "exec")

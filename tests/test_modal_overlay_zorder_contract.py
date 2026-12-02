@@ -13,7 +13,11 @@ def test_legacy_quick_modal_runtime_is_deleted() -> None:
     assert "modal_overlay_zorder" not in RUNNER
     assert "install_modal_overlay_zorder" not in RUNNER
     assert "install_modal_interaction" not in RUNNER
-    assert "static_modal_interaction" in RUNNER
+    # The QWidget static modal was superseded by the Qt Quick modal layer.
+    assert not (ROOT / "gui" / "static_modal_interaction.py").exists()
+    assert "static_modal_interaction" not in RUNNER
+    assert "install_quick_modal_layer(window, static_view, details)" in RUNNER
+    assert "install_quick_modal_input_guard(window, static_view, quick_modal)" in RUNNER
 
 
 def test_only_native_quick_runtime_is_the_background_owner() -> None:
