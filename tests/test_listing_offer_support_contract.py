@@ -48,24 +48,31 @@ def test_offer_support_is_per_job_and_process_local() -> None:
     assert "_job_intent" in source
 
 
-def test_high_risk_required_fields_fail_closed_in_single_and_batch() -> None:
+def test_required_fields_follow_the_single_fallback_policy() -> None:
+    """Owner policy (AGENTS.md): every unresolved required field, key fields
+    included, uses the deterministic live-contract fallback. The former
+    "protected field needs manual confirmation" gate is gone; AI prompts still
+    forbid inventing N/A for those fields."""
+
     source = _source("gui/listing_offer_support.py")
     policy = _source("app/listing_content_policy.py")
 
-    assert "allow_required_fallback" in source
-    assert 'job.status = "REVIEW"' in source
+    assert "allow_required_fallback" not in source
+    assert 'job.status = "REVIEW"' not in source
+    assert "_batch_required_panels" not in source
     assert '"required_fallback": "manual_only"' in policy
     assert "Never output N/A" in policy
 
 
 def test_product_photos_reuse_existing_image_observations_for_offer_ranking() -> None:
     source = _source("gui/listing_offer_support.py")
+    photos = _source("gui/listing_photo_ownership.py")
 
-    assert "rank_listing_images" in source
+    assert "def rank_listing_images" in source
     assert 'outputs.get("image_observations")' in source
-    assert 'outputs.get("primary_source_product_images")' in source
-    assert "--upload-image" in source
     assert "No new vision call" in source
+    # Applied where the uploaded photos are actually chosen (Batch + Single).
+    assert photos.count("_rank_by_offer_intent(") >= 3
 
 
 def test_offer_intent_does_not_replace_makro_seller_sku_or_qc_lock(monkeypatch) -> None:
@@ -87,10 +94,3 @@ def test_offer_intent_does_not_replace_makro_seller_sku_or_qc_lock(monkeypatch) 
     assert "makro_execute_listing.py" not in gui  # reuse controller/executor instead of a second engine
     assert "Send to QC" not in gui
     assert "install_listing_offer_support" in launcher
-
-
-def test_required_confirmation_panel_key_is_unique_across_account_batches() -> None:
-    source = _source("gui/listing_offer_support.py")
-    assert "def _batch_panel_key" in source
-    assert "Path(run_dir).resolve()" in source
-    assert "active_panel_keys" in source

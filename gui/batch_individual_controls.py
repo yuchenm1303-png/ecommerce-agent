@@ -773,10 +773,6 @@ class BatchIndividualControls(QObject):
         pending_logs = getattr(self.workspace, "_pending_logs", None)
         if isinstance(pending_logs, dict):
             pending_logs.pop(job_id, None)
-        support = getattr(self.window, "_listing_offer_support", None)
-        panels = getattr(support, "_batch_required_panels", None)
-        if isinstance(panels, dict):
-            panels.pop(job_id, None)
         self.controller._persist_emit(immediate=True)
 
     def _remove_row_force(self, row: Any) -> None:
