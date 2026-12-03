@@ -45,7 +45,7 @@ ACCOUNT_BROWSER_ATTR = "AttributeError: 'AccountBoundMakroBrowser' object has no
         (SETUP_ACCESS_DENIED, "file_access"),
         (SETUP_REMOVE_DIR, "install_locked"),
         (VELOPACK_HOOK, "install_locked"),
-        (VERTICAL_UNRESOLVED, "makro_page_state"),
+        (VERTICAL_UNRESOLVED, "vertical_not_found"),
         (BRAND_STEP_TRANSLATED, "page_translated"),
         (BRAND_STEP_ENGLISH, "makro_page_state"),
         (TAXONOMY_SCROLL, "makro_page_state"),
@@ -157,3 +157,28 @@ def test_error_dialog_offers_diagnostic_export(monkeypatch) -> None:
     assert len(exported) == 1
     assert "批量准备无法启动" in exported[0]
     assert "os error 5" in exported[0]
+
+
+def test_dashscope_model_access_denied_points_to_workspace_base_url() -> None:
+    from app.error_catalog import classify_error
+
+    raw = (
+        "page-state AI decision failed: OpenAICompatibleTransportError: Error code: 403 - "
+        "{'error': {'message': 'Access to model denied. Please make sure you are eligible for using the model.', "
+        "'type': 'AccessDenied.Unpurchased', 'code': 'AccessDenied.Unpurchased'}}"
+    )
+    result = classify_error(raw)
+    assert result.category == "ai_model_access"
+    assert "Base URL" in result.action
+
+
+def test_unresolved_vertical_asks_for_manual_category() -> None:
+    from app.error_catalog import classify_error
+
+    raw = (
+        "Makro Step 1 could not resolve a verified Vertical through direct current-generation AI "
+        "selection or bounded live taxonomy; search_terms=refill | essential oils"
+    )
+    result = classify_error(raw)
+    assert result.category == "vertical_not_found"
+    assert "类目" in result.action

@@ -117,6 +117,13 @@ _RULES: tuple[_Rule, ...] = (
         ),
     ),
     _Rule(
+        category="vertical_not_found",
+        title="Makro 中没有找到匹配的商品类目",
+        cause="AI 已识别出商品，但在 Makro 当前类目树和类目搜索结果里没有找到可以确认的类目；为避免整张表字段填错，流程主动停止。",
+        action="在运行页“类目（可选）”输入框中手动填写一个 Makro 实际存在的类目（可参考报错详情里 observed live rows 列出的候选），然后重新运行。",
+        patterns=(r"could not resolve a verified vertical",),
+    ),
+    _Rule(
         category="makro_login",
         title="Makro 需要登录或人工验证",
         cause="Makro 登录已过期，或页面出现了验证码/安全验证。",
@@ -138,6 +145,17 @@ _RULES: tuple[_Rule, ...] = (
             r"step 2 状态",
             r"live schema",
             r"执行合同不一致",
+        ),
+    ),
+    _Rule(
+        category="ai_model_access",
+        title="AI 模型没有调用权限",
+        cause="API Key 有效，但当前 Base URL / 业务空间无权调用该模型。百炼业务空间 Key（sk-ws- 开头）必须搭配业务空间专属地址；也可能是该模型尚未在百炼开通。",
+        action="打开“设置 → AI 服务”，把 Base URL 换成百炼“API Key”页面中的业务空间地址（https://ws-…maas.aliyuncs.com/compatible-mode/v1）；仍失败请在百炼模型广场开通该模型，或换用已开通的模型。",
+        patterns=(
+            r"accessdenied\.unpurchased",
+            r"access to model denied",
+            r"permissiondeniederror",
         ),
     ),
     _Rule(
