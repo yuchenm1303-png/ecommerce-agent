@@ -595,7 +595,7 @@ class BatchParallelRuntime:
         # Account transport ownership must enclose the core prepare, including
         # its first process pump; registered prepare extensions run around it.
         self.controller._start_prepare_core = MethodType(start_prepare, self.controller)
-        self.controller.start_execution = MethodType(start_execution, self.controller)
+        self.controller._start_execution_core = MethodType(start_execution, self.controller)
         self.controller.register_spawn_extension("account_transport_routing", route_account_transport)
         self.controller._start_source = MethodType(start_source, self.controller)
 

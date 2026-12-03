@@ -131,6 +131,7 @@ class BatchController(QObject):
         self.project_root = project_root.resolve()
         self._lanes = BatchAccountLaneRegistry()
         self._prepare_extensions: list[PrepareExtension] = []
+        self._execution_extensions: list[tuple[str, Callable[[Any], None]]] = []
         self._spawn_extensions: list[SpawnExtension] = []
         self._processes = LaneProcessMap(self._lanes.current_key)
         self._buffers = LaneProcessDataMap(self._processes, self._lanes.current_key)
@@ -508,7 +509,39 @@ class BatchController(QObject):
         self._pump_prepare()
         return self.batch
 
+    def register_execution_extension(self, name: str, before: Callable[[Any], None]) -> None:
+        """Run ``before(controller)`` ahead of every batch execution start.
+
+        Hooks run in reverse registration order, matching the former nested
+        ``start_execution`` wrappers; around-logic wraps ``_start_execution_core``.
+        """
+
+        key = str(name or "").strip()
+        if not key:
+            raise ValueError("execution extension needs a name")
+        if any(existing == key for existing, _hook in self._execution_extensions):
+            raise ValueError(f"execution extension already registered: {key}")
+        self._execution_extensions.append((key, before))
+
+    def execution_extension_names(self) -> list[str]:
+        return [name for name, _hook in self._execution_extensions]
+
     def start_execution(
+        self,
+        *,
+        allow_save: bool,
+        upload_images: bool,
+        execute_concurrency: int = BATCH_WORKER_DEFAULT,
+    ) -> None:
+        for _name, before in reversed(self._execution_extensions):
+            before(self)
+        self._start_execution_core(
+            allow_save=allow_save,
+            upload_images=upload_images,
+            execute_concurrency=execute_concurrency,
+        )
+
+    def _start_execution_core(
         self,
         *,
         allow_save: bool,

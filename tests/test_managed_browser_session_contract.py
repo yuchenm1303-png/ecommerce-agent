@@ -28,7 +28,7 @@ def test_single_and_batch_share_one_browser_instead_of_spawning_per_job() -> Non
     assert "window.runner.start = self._start_single" in MANAGER
     assert "window.execution_runner.start = self._start_real" in MANAGER
     assert "self._batch_controller._start_prepare_core = self._start_batch_prepare" in MANAGER
-    assert "self._batch_controller.start_execution = self._start_batch_execute" in MANAGER
+    assert "self._batch_controller._start_execution_core = self._start_batch_execute" in MANAGER
     assert "prepare_concurrency" in MANAGER
     assert "execute_concurrency" in MANAGER
 
