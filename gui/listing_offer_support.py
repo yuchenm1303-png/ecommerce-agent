@@ -366,19 +366,19 @@ class ListingOfferSupport(QObject):
             after=apply_url_intents,
         )
 
-        original_spawn = self.controller._spawn
-
-        def spawn(_controller: Any, job_id: str, stage: str, args: list[str]) -> None:
+        def pass_listing_intent(_controller: Any, request: Any) -> None:
             try:
-                job = _controller._job(job_id)
-                intent = self._job_intent(job)
+                job = _controller._job(request.job_id)
+                intent = _clean_intent(self._job_intent(job))
             except Exception:
                 intent = ""
-            _with_process_intent(intent, lambda: original_spawn(job_id, stage, args))
-            if stage == "prepare" and intent:
-                _controller.log.emit(f"[{job_id}] listing_intent={intent[:180]}")
+            # Child-only environment: never mutates os.environ, so concurrent
+            # spawns cannot observe another job's intent.
+            request.env[LISTING_INTENT_ENV] = intent or None
+            if request.stage == "prepare" and intent:
+                _controller.log.emit(f"[{request.job_id}] listing_intent={intent[:180]}")
 
-        self.controller._spawn = MethodType(spawn, self.controller)
+        self.controller.register_spawn_extension("listing_offer_intent", pass_listing_intent)
 
         self.controller.jobs_changed.connect(self._annotate_batch_cards)
 

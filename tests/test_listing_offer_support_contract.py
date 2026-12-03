@@ -39,7 +39,9 @@ def test_offer_support_is_per_job_and_process_local() -> None:
     assert "销售规格 / 套装" in source
     assert "offer_input" in source
     assert "_with_process_intent" in source
-    assert "original_spawn" in source
+    # Batch: per-child environment via a spawn extension (never os.environ).
+    assert 'register_spawn_extension("listing_offer_intent"' in source
+    assert "request.env[LISTING_INTENT_ENV]" in source
     # URL-keyed ownership was retired because the same supplier page may represent
     # multiple Batch rows. Job identity / sidecar ownership is the canonical model.
     assert "_listing_offer_intent_by_url" not in source

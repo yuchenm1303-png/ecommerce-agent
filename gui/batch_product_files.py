@@ -395,25 +395,20 @@ class BatchProductFilesUi(QObject):
             after=attach_files,
         )
 
-        original_spawn = self.controller._spawn
+        def add_product_files(_controller: Any, request: Any) -> None:
+            if request.stage != "prepare":
+                return
+            try:
+                job = _controller._job(request.job_id)
+                files = self._job_files(job)
+            except Exception:
+                files = ()
+            if files:
+                for path in files:
+                    request.argv.extend(["--product-file", str(path)])
+                _controller.log.emit(f"[{request.job_id}] supplemental_product_files={len(files)}")
 
-        def spawn(_controller: Any, job_id: str, stage: str, args: list[str]) -> None:
-            argv = list(args)
-            if stage == "prepare":
-                try:
-                    job = _controller._job(job_id)
-                    files = self._job_files(job)
-                except Exception:
-                    files = ()
-                if files:
-                    for path in files:
-                        argv.extend(["--product-file", str(path)])
-                    _controller.log.emit(
-                        f"[{job_id}] supplemental_product_files={len(files)}"
-                    )
-            original_spawn(job_id, stage, argv)
-
-        self.controller._spawn = MethodType(spawn, self.controller)
+        self.controller.register_spawn_extension("batch_product_files", add_product_files)
         self._refresh_toolbar_hint()
 
     def _decorate_row(self, row: Any) -> None:
