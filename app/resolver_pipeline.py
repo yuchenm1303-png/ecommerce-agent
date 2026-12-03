@@ -51,6 +51,7 @@ from .web_enrichment import (
     run_web_enrichment,
     write_enriched_ai_decision_packet,
 )
+from .atomic_io import write_json_atomic
 
 
 SUPPLIER_EXECUTION_MODEL = (
@@ -380,10 +381,7 @@ def run_resolver(args: Any) -> int:
         raise SystemExit(str(exc)) from exc
 
     source_manifest_path = output_dir / "source-manifest.json"
-    source_manifest_path.write_text(
-        json.dumps(grounding.as_manifest(), ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(source_manifest_path, grounding.as_manifest())
     cache_dir = None if args.no_semantic_cache else Path(args.semantic_cache_dir)
     namespace = cache_namespace(main_provider_config)
     fact_namespace = cache_namespace(fact_config)
@@ -458,7 +456,7 @@ def run_resolver(args: Any) -> int:
     local_summary = decision_summary(local_packet.decisions)
     unresolved = search_requests(local_packet.decisions, live_fields)
     search_path = output_dir / "search-requests.json"
-    search_path.write_text(json.dumps(unresolved, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(search_path, unresolved)
     print(
         f"product_facts=DONE facts={fact_result.fact_count} batches={fact_result.batch_count} "
         f"calls={fact_result.model_calls} cache_hits={fact_result.cache_hits} "
@@ -541,15 +539,9 @@ def run_resolver(args: Any) -> int:
         output_dir / "ai-decisions.json",
     )
     web_sources_path = output_dir / "web-search-sources.json"
-    web_sources_path.write_text(
-        json.dumps([source.as_dict() for source in web_result.web_sources], ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(web_sources_path, [source.as_dict() for source in web_result.web_sources])
     web_evidence_path = output_dir / "web-evidence.json"
-    web_evidence_path.write_text(
-        json.dumps([item.as_dict() for item in web_result.evidence], ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    write_json_atomic(web_evidence_path, [item.as_dict() for item in web_result.evidence])
 
     final_summary = decision_summary(inference_result.packet.decisions)
     total_model_calls = (
@@ -560,9 +552,7 @@ def run_resolver(args: Any) -> int:
     )
     total_elapsed = time.monotonic() - started
     run_manifest = output_dir / "run-manifest.json"
-    run_manifest.write_text(
-        json.dumps(
-            {
+    write_json_atomic(run_manifest, {
                 "mode": (
                     "single_product_url_direct_ai_resolution"
                     if acquired.mode == "supplier_url"
@@ -675,12 +665,7 @@ def run_resolver(args: Any) -> int:
                     "compact_evidence": str(compact_evidence_path.resolve()),
                     "image_observations": str(image_observations_path.resolve()),
                 },
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+            })
 
     print("\n===== DIRECT RESOLUTION COMPLETE =====", flush=True)
     print(

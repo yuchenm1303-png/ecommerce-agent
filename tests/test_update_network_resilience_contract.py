@@ -53,7 +53,7 @@ def test_frozen_update_worker_uses_file_ipc_instead_of_console_streams() -> None
     assert '_UPDATE_CHECK_RESULT_ENV = "ECOMMERCE_AGENT_UPDATE_CHECK_RESULT_PATH"' in RUNTIME
     assert 'tempfile.TemporaryDirectory(prefix="listing-studio-update-check-")' in RUNTIME
     assert 'tempfile.TemporaryDirectory(prefix="listing-studio-update-download-")' in RUNTIME
-    assert 'os.replace(temp, path)' in RUNTIME
+    assert 'write_json_atomic(path, payload, compact=True)' in RUNTIME  # atomic result IPC
     assert 'stdout=subprocess.DEVNULL' in RUNTIME
     assert 'stderr=subprocess.DEVNULL' in RUNTIME
 

@@ -14,6 +14,7 @@ from .browser_instance import (
     managed_makro_account_cdp_port_candidates,
     managed_makro_cdp_port,
 )
+from .atomic_io import write_json_atomic
 
 
 _STATE_VERSION = 1
@@ -92,19 +93,7 @@ class ChannelAccountStore:
 
     @staticmethod
     def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
-        try:
-            temp.write_text(
-                json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),
-                encoding="utf-8",
-            )
-            os.replace(temp, path)
-        finally:
-            try:
-                temp.unlink(missing_ok=True)
-            except OSError:
-                pass
+        write_json_atomic(path, payload, sort_keys=True)
 
     def _save(self) -> None:
         self._atomic_write_json(self.state_path, self._state)
