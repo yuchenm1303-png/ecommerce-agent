@@ -12,6 +12,20 @@ from .telemetry_outbox import DurableTelemetryOutbox, QueuedTelemetryRequest
 
 
 _RETRY_MS = 30_000
+# A log chunk can legitimately arrive before its audit row; give it time.
+_NOT_READY_ATTEMPTS = 20
+
+
+def _permanent_rejection(status_code: int, response: Any, attempts: int) -> bool:
+    """Server answers that will never turn into ``accepted`` on retry."""
+    error = str(response.get("error") or "") if isinstance(response, dict) else ""
+    if status_code in {400, 413}:
+        return True
+    if status_code == 403 and error.endswith("_owner_mismatch"):
+        return True
+    if status_code == 409 and error == "task_audit_not_ready":
+        return attempts + 1 >= _NOT_READY_ATTEMPTS
+    return False
 
 
 class DurableTelemetryDelivery(QObject):
@@ -112,7 +126,12 @@ class DurableTelemetryDelivery(QObject):
                         f"body={body[:1000]}" if body else "body=<empty>",
                     ) if part
                 )
-                self.outbox.mark_failure(item, detail)
+                if network_ok and _permanent_rejection(status_code, response, item.attempts):
+                    # Move it aside so it cannot block everything queued after it.
+                    self.outbox.quarantine(item, detail)
+                    accepted = True
+                else:
+                    self.outbox.mark_failure(item, detail)
                 self.delivery_error.emit(detail)
         finally:
             reply.deleteLater()

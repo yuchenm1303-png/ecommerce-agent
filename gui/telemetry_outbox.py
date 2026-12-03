@@ -86,6 +86,30 @@ class DurableTelemetryOutbox:
         except OSError:
             pass
 
+    def quarantine(self, item: QueuedTelemetryRequest, error: str) -> Path | None:
+        """Move a permanently rejected request out of the FIFO, keeping it for diagnosis.
+
+        Without this, one request the server will never accept blocks every audit,
+        event and log chunk queued behind it, forever.
+        """
+        rejected = self.root / "rejected"
+        payload = {
+            "version": _OUTBOX_VERSION,
+            "request_id": item.request_id,
+            "created_ns": self._created_ns(item.path),
+            "attempts": item.attempts + 1,
+            "last_error": str(error or "rejected")[:4000],
+            "request": item.request,
+        }
+        try:
+            rejected.mkdir(parents=True, exist_ok=True)
+            target = rejected / item.path.name
+            self._atomic_write(target, payload)
+            Path(item.path).unlink(missing_ok=True)
+            return target
+        except OSError:
+            return None
+
     def mark_failure(self, item: QueuedTelemetryRequest, error: str) -> None:
         payload = {
             "version": _OUTBOX_VERSION,

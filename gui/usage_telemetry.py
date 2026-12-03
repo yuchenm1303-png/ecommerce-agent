@@ -68,6 +68,26 @@ def _safe_value(
     )
 
 
+# Server rejects audits above 260 000 UTF-8 bytes (portal-telemetry MAX_AUDIT_BYTES).
+_AUDIT_BYTE_BUDGET = 240_000
+
+
+def _audit_bytes(value: Any) -> int:
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8"))
+
+
+def _bounded_audit(audit: dict[str, Any]) -> dict[str, Any]:
+    """Shrink an audit until the server will accept it, instead of letting it be rejected."""
+    for max_text in (_MAX_AUDIT_TEXT, 8_000, 2_000, 500):
+        bounded = _safe_value(audit, max_text=max_text)
+        if _audit_bytes(bounded) <= _AUDIT_BYTE_BUDGET:
+            return bounded
+    bounded = dict(_safe_value(audit, max_text=500))
+    bounded["input_data"] = {"audit_truncated": True}
+    bounded["result_data"] = {"audit_truncated": True, "original_bytes": _audit_bytes(audit)}
+    return bounded
+
+
 def _widget_text(widget: Any) -> str:
     getter = getattr(widget, "text", None)
     if not callable(getter):
@@ -766,7 +786,7 @@ class UsageTelemetryController(QObject):
             payload["event_type"] = event_type
             payload["outcome"] = outcome
         elif action == "task_audit" and audit is not None:
-            payload["audit"] = _safe_value(audit, max_text=_MAX_AUDIT_TEXT)
+            payload["audit"] = _bounded_audit(audit)
 
         if action in {"task_audit", "event"}:
             # Persist before sending: event and audit failures must not disappear.
