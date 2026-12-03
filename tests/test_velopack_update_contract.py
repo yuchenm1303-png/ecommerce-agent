@@ -14,6 +14,9 @@ BUILD = (ROOT / "scripts" / "build_windows.ps1").read_text(encoding="utf-8")
 E2E = (ROOT / "scripts" / "test_velopack_update_e2e.ps1").read_text(encoding="utf-8")
 PUBLISH = (ROOT / ".github" / "workflows" / "publish-update.yml").read_text(encoding="utf-8")
 TEST_PUBLISH = (ROOT / ".github" / "workflows" / "publish-test-build.yml").read_text(encoding="utf-8")
+DOTNET_TOOLS = (ROOT / ".config" / "dotnet-tools.json").read_text(encoding="utf-8")
+DEV_REQUIREMENTS = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+RELEASE_REQUIREMENTS = (ROOT / "requirements-release.lock").read_text(encoding="utf-8")
 PORTAL_DOWNLOAD = (ROOT / "supabase" / "functions" / "portal-download" / "index.ts").read_text(encoding="utf-8")
 PORTAL_RELEASE = (ROOT / "supabase" / "functions" / "portal-release" / "index.ts").read_text(encoding="utf-8")
 PORTAL_RELEASE_WARM = (
@@ -54,6 +57,15 @@ def test_velopack_app_registers_external_cleanup_before_normal_pyinstaller_entry
     assert "ECOMMERCE_AGENT_UPDATE_E2E_MARKER" in RUNTIME_HOOK
 
 
+def test_release_toolchain_pins_same_current_velopack_version() -> None:
+    expected = "1.2.161"
+    assert f'"version": "{expected}"' in DOTNET_TOOLS
+    assert f"velopack=={expected}" in DEV_REQUIREMENTS
+    assert f"velopack=={expected}" in RELEASE_REQUIREMENTS
+    assert "velopack==1.2.0" not in DEV_REQUIREMENTS
+    assert "velopack==1.2.0" not in RELEASE_REQUIREMENTS
+
+
 def test_application_update_flow_delegates_package_semantics_install_and_restart_to_velopack() -> None:
     assert "resolve_stable_update_route()" in UPDATER
     assert "check_update_route(route, self.current_version)" in UPDATER
@@ -71,7 +83,7 @@ def test_application_update_flow_delegates_package_semantics_install_and_restart
 
 
 def test_update_discovery_and_download_are_isolated_from_the_qt_process() -> None:
-    assert "_UPDATE_CHECK_TIMEOUT_SECONDS = 12.0" in RUNTIME
+    assert "_UPDATE_CHECK_TIMEOUT_SECONDS = 36.0" in RUNTIME
     assert "def _run_check_worker() -> int:" in RUNTIME
     assert "def _run_download_worker() -> int:" in RUNTIME
     assert "create_update_manager(source).check_for_updates()" in RUNTIME
@@ -82,7 +94,7 @@ def test_update_discovery_and_download_are_isolated_from_the_qt_process() -> Non
     assert "raise UpdateCheckTimeoutError(" in RUNTIME
     assert "_UPDATE_CHECK_RESULT_ENV" in RUNTIME
     assert '_update_info_from_payload(payload.get("info"))' in RUNTIME
-    assert "_UPDATE_DOWNLOAD_IDLE_TIMEOUT_SECONDS = 45.0" in RUNTIME
+    assert "_UPDATE_DOWNLOAD_IDLE_TIMEOUT_SECONDS = 110.0" in RUNTIME
     assert "update download made no progress" in RUNTIME
 
 
@@ -160,6 +172,11 @@ def test_real_e2e_is_old_velopack_to_new_velopack_and_real_qt_gui() -> None:
     assert "--velopack-e2e-target" in E2E
     assert "real-gui-relaunch.json" in E2E
     assert 'current\\EcommerceAgent.exe' in E2E
+    assert 'current\\sq.version' in E2E
+    assert 'Get-ChildItem $InstallDir -File -Filter "*.exe"' in E2E
+    assert 'Where-Object { $_.Name -ne "Update.exe" }' in E2E
+    assert "expected exactly one root execution stub" in E2E
+    assert '$RootGui = Join-Path $InstallDir "EcommerceAgent.exe"' not in E2E
     assert 'ArgumentList @("--silent", "uninstall")' in E2E
     assert "Velopack E2E uninstall left installation root behind" in E2E
     assert "Velopack E2E passed" in E2E
@@ -207,6 +224,14 @@ def test_portal_download_serves_authorized_mirrored_stable_chunks_without_github
     assert "https://api.github.com/" not in PORTAL_DOWNLOAD
     assert "browser_download_url" not in PORTAL_DOWNLOAD
     assert "installerAsset?.digest" not in PORTAL_DOWNLOAD
+def test_portal_download_uses_authorized_chunked_mirror_with_long_lived_links() -> None:
+    assert 'const DOWNLOAD_BUCKET = "listing-studio-downloads"' in PORTAL_DOWNLOAD
+    assert "SIGNED_CHUNK_TTL_SECONDS = 4 * 60 * 60" in PORTAL_DOWNLOAD
+    assert "createSignedUrls(paths, SIGNED_CHUNK_TTL_SECONDS)" in PORTAL_DOWNLOAD
+    assert 'action === "download_latest"' in PORTAL_DOWNLOAD
+    assert 'action === "download_version"' in PORTAL_DOWNLOAD
+    assert 'delivery: "chunked"' in PORTAL_DOWNLOAD
+    assert "getAuthorizedUser(req)" in PORTAL_DOWNLOAD
 
 
 def test_public_release_metadata_is_mirror_only_and_never_falls_back_to_private_github() -> None:

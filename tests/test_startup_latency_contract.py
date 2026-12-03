@@ -29,12 +29,12 @@ def test_stored_session_restore_keeps_authorization_policy_unchanged() -> None:
     responsive_start = ACCESS_SOURCE.index("def _restore_session_responsive(")
     restore_source = ACCESS_SOURCE[restore_start:responsive_start]
 
-    assert "_HTTP_TIMEOUT_SECONDS = 12" in ACCESS_SOURCE
+    assert "_HTTP_TIMEOUT_SECONDS = 22" in ACCESS_SOURCE
     assert "_REVALIDATE_INTERVAL_MS = 6 * 60 * 60 * 1000" in ACCESS_SOURCE
     assert "_auth_refresh(refresh_token)" in restore_source
     assert "action=\"validate\"" in restore_source
     assert "session.grace_until > time.time()" in restore_source
-    assert "except AccessError:" in restore_source
+    assert "except AccessError as exc:" in restore_source
 
 
 def test_stored_session_network_io_runs_off_qt_thread_but_login_stays_main_thread() -> None:
