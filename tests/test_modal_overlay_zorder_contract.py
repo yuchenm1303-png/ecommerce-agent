@@ -13,7 +13,8 @@ def test_legacy_quick_modal_runtime_is_deleted() -> None:
     assert "modal_overlay_zorder" not in RUNNER
     assert "install_modal_overlay_zorder" not in RUNNER
     assert "install_modal_interaction" not in RUNNER
-    assert "static_modal_interaction" in RUNNER
+    assert "static_modal_interaction" not in RUNNER
+    assert not (ROOT / "gui" / "static_modal_interaction.py").exists()
 
 
 def test_only_native_quick_runtime_is_the_background_owner() -> None:
