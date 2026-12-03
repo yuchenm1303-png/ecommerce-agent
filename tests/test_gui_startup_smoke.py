@@ -28,9 +28,14 @@ def test_gui_starts_on_fresh_data_directory(tmp_path: Path) -> None:
         **os.environ,
         "ECOMMERCE_AGENT_DATA_DIR": str(data_dir),
         "ECOMMERCE_AGENT_DISABLE_UPDATE_CHECK": "1",
-        "QT_QPA_PLATFORM": "offscreen",
         "PYTHONFAULTHANDLER": "1",
     }
+    if sys.platform == "win32":
+        # The native window shell embeds Win32 HWNDs (SetParent); the offscreen
+        # platform has none, so Windows must use its real platform plugin.
+        env.pop("QT_QPA_PLATFORM", None)
+    else:
+        env["QT_QPA_PLATFORM"] = "offscreen"
     output = tmp_path / "gui-output.txt"
     report = data_dir / "logs" / "diagnostics" / "last-startup.json"
 
