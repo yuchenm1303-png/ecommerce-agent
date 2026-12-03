@@ -80,7 +80,7 @@ def test_explicit_gate_routes_to_new_image_pipeline(
 
     calls: list[tuple[Path, object]] = []
 
-    def finalize(target_run_dir: Path, target_provider: object):
+    def finalize(target_run_dir: Path, target_provider: object, **_kwargs: object):
         calls.append((target_run_dir, target_provider))
         return SimpleNamespace(
             status="ai_ranked",
@@ -88,18 +88,22 @@ def test_explicit_gate_routes_to_new_image_pipeline(
             model_calls=4,
             mechanical_candidate_count=15,
             semantically_rejected_count=14,
+            mechanically_rejected_count=0,
+            cache_hits=0,
+            request_count=4,
         )
 
-    monkeypatch.setattr(makro_resolve_ai, "finalize_supplier_listing_images", finalize)
+    monkeypatch.setattr(makro_resolve_ai, "run_supplier_listing_image_pipeline", finalize)
 
     assert makro_resolve_ai.main() == 0
     assert calls == [(run_dir, provider)]
 
 
 def test_gui_exposes_but_keeps_image_optimization_locked_by_default() -> None:
-    source = Path("gui/settings_modal_surface.py").read_text(encoding="utf-8")
+    # The settings panel implementation moved to ai_settings_surface.py.
+    source = Path("gui/ai_settings_surface.py").read_text(encoding="utf-8")
 
-    assert '("图像优化", optimization_row)' in source
+    assert 'QCheckBox("图像优化")' in source
     assert "_IMAGE_OPTIMIZATION_GUI_UNLOCKED = False" in source
     assert "set_image_optimization_enabled(False)" in source
     assert "self.image_optimization.setEnabled(_IMAGE_OPTIMIZATION_GUI_UNLOCKED)" in source

@@ -1293,4 +1293,6 @@ class BatchController(QObject):
 __all__ = [
     "PrepareExtension",
     "SpawnExtension",
-    "SpawnRequest","BatchController"]
+    "SpawnRequest",
+    "BatchController",
+]

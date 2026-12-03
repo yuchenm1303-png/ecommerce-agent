@@ -12,9 +12,15 @@ from gui.readonly_runner import ReadOnlyRunner
 from gui.main_window import MainWindow
 
 
-def test_real_subprocess_stop_is_nonblocking_and_finishes_once(tmp_path):
+def test_real_subprocess_stop_is_nonblocking_and_finishes_once(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     runner = ReadOnlyRunner(tmp_path)
+    # _start_process injects this run's frozen AI environment, so it needs the
+    # run config that start() normally sets.
+    from gui.readonly_runner import RunnerConfig
+
+    monkeypatch.setenv("AI_API_KEY", "test-key")
+    runner.config = RunnerConfig(product_url="https://supplier.example/item/1")
     runner._start_process(["-u", "-c", "import time; print('ready', flush=True); time.sleep(20)"])
     process = runner.process
     assert process.waitForStarted(2000)
@@ -29,7 +35,10 @@ def test_real_subprocess_stop_is_nonblocking_and_finishes_once(tmp_path):
     runner.stop()
     assert time.monotonic() - started < 0.5
     deadline = time.monotonic() + 6
-    while runner.process is not None and time.monotonic() < deadline:
+    # Keep pumping for a short minimum window too: a fast stop must still leave
+    # the event loop responsive (the heartbeat keeps ticking meanwhile).
+    minimum = time.monotonic() + 0.2
+    while (runner.process is not None or time.monotonic() < minimum) and time.monotonic() < deadline:
         app.processEvents()
         time.sleep(0.01)
     heartbeat.stop()

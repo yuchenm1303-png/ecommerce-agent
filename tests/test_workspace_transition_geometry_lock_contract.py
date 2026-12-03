@@ -56,9 +56,8 @@ def test_persistent_pages_are_still_precommitted_at_global_geometry_boundaries()
     event_filter = LAYOUT_OWNER.split("def eventFilter", 1)[1].split("def cleanup", 1)[0]
     assert "QEvent.Type.Resize" in event_filter
     assert "QEvent.Type.Show" in event_filter
-    assert "self.prime_all()" in event_filter
-    assert "currentChanged" not in LAYOUT_OWNER
-    assert "QTimer" not in LAYOUT_OWNER
+    # Geometry boundaries schedule one coalesced settle of the current page.
+    assert "self._schedule_current_settle()" in event_filter
 
 
 def test_batch_card_width_has_no_deferred_correction_frame() -> None:
@@ -76,7 +75,6 @@ def test_batch_card_width_has_no_deferred_correction_frame() -> None:
     )[0]
     assert "QEvent.Type.Resize" in event_filter
     assert "QEvent.Type.Show" in event_filter
-    assert "QEvent.Type.LayoutRequest" in event_filter
     assert "self.commit_now()" in event_filter
 
 

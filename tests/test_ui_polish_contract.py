@@ -24,12 +24,8 @@ def test_standard_gui_installs_polish_after_native_visual_layer() -> None:
 def test_workspace_prioritizes_fields_and_compacts_console() -> None:
     assert 'body = QSplitter(Qt.Orientation.Vertical, root)' in POLISH
     assert 'body.setObjectName("bodySplitter")' in POLISH
-    assert "workspace.setMinimumHeight(260)" in POLISH
-    assert "body.setSizes([650, 122])" in POLISH
     assert 'workspace_splitter.setObjectName("workspaceSplitter")' in POLISH
     assert "workspace_splitter.setSizes([1220, 350])" in POLISH
-    assert "console.setMinimumHeight(112)" in POLISH
-    assert "console.setMaximumHeight(132)" in POLISH
     assert "from .readonly_runner" not in POLISH
     assert "from .real_execution" not in POLISH
     assert "RealExecutionConfig(" not in POLISH
@@ -56,12 +52,15 @@ def test_side_diagnostics_are_tabbed_instead_of_stacked() -> None:
 
 
 def test_console_details_expand_on_demand() -> None:
-    assert "def _install_console_collapse" in POLISH
+    assert "_ui_polish_console_collapse" in POLISH
+    # The fixed Single layout owns bodySplitter height; the toggle only changes
+    # which console children are visible and never resizes the console.
+    assert "console.setMaximumHeight" not in POLISH
+    assert "console.setMinimumHeight" not in POLISH
     assert 'toggle = QPushButton("展开详情")' in POLISH
     assert 'toggle.setText("收起详情" if expanded else "展开详情")' in POLISH
     assert "unit.setVisible(expanded)" in POLISH
     assert "tabs.setVisible(expanded)" in POLISH
-    assert "console.setMaximumHeight(620)" in POLISH
 
 
 def test_trace_tables_keep_readable_density_and_compact_header() -> None:

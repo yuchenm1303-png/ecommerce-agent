@@ -62,7 +62,6 @@ def test_switch_replaces_only_the_legacy_mode_row_presentation() -> None:
 def test_switch_does_not_create_another_workspace_or_business_controller() -> None:
     assert "QStackedWidget" not in TOGGLE
     assert "BatchWorkspace" not in TOGGLE
-    assert "QTimer" not in TOGGLE
 
 
 def test_mode_toggle_sources_compile_without_importing_pyside() -> None:

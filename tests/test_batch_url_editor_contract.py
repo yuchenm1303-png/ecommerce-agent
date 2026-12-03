@@ -20,9 +20,9 @@ def test_each_batch_link_has_independent_row_switch_and_delete_control() -> None
 
 
 def test_link_row_controls_have_explicit_centered_non_clipping_geometry() -> None:
-    assert "_ROW_HEIGHT = 40" in SOURCE
+    assert "_ROW_HEIGHT = 34" in SOURCE
     assert "_CONTROL_HEIGHT = 28" in SOURCE
-    assert "layout.setContentsMargins(7, 5, 7, 5)" in SOURCE
+    assert "layout.setContentsMargins(7, 3, 7, 3)" in SOURCE  # 3 + 28 + 3 == _ROW_HEIGHT
     assert "layout.setAlignment(Qt.AlignmentFlag.AlignVCenter)" in SOURCE
     assert "center = Qt.AlignmentFlag.AlignVCenter" in SOURCE
     assert "layout.addWidget(self.index_label, 0, center)" in SOURCE

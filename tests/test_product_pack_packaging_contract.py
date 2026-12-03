@@ -30,7 +30,8 @@ def test_pyinstaller_worker_analysis_reaches_registered_workflow_by_direct_impor
     # part of that same dependency graph without a second brittle hidden-import list.
     assert '[str(ROOT / "run_packaged_worker.py")]' in SPEC
     assert "worker_a = Analysis(" in SPEC
-    assert "hiddenimports=playwright_hiddenimports" in SPEC
+    assert "hiddenimports=worker_hiddenimports" in SPEC
+    assert "set(playwright_hiddenimports).union(expected_worker_runtime_modules)" in SPEC
 
 
 def test_packaging_contract_sources_compile() -> None:
