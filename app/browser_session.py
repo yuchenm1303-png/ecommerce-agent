@@ -113,10 +113,32 @@ def fresh_external_child_environment() -> dict[str, str]:
     return env
 
 
+def external_child_cwd() -> str:
+    """Working directory for long-lived external programs (Edge).
+
+    A detached Edge would otherwise inherit the GUI's working directory, which
+    is the versioned installation folder when launched from a shortcut. Windows
+    cannot delete or replace a folder that is any process's working directory,
+    so a lingering Edge made Setup/updates fail with "拒绝访问 (os error 5)" /
+    "Failed to remove existing application directory". Use the writable data
+    root (outside the install tree) instead.
+    """
+
+    try:
+        from app.runtime_paths import runtime_root
+
+        return str(runtime_root())
+    except Exception:
+        import tempfile
+
+        return tempfile.gettempdir()
+
+
 def _spawn_external(command: list[str], *, creationflags: int) -> subprocess.Popen[bytes]:
     """Spawn a real external program without inheriting frozen DLL search state."""
 
     env = fresh_external_child_environment()
+    cwd = external_child_cwd()
     bundle_root = str(getattr(sys, "_MEIPASS", "") or "")
     with _EXTERNAL_SPAWN_LOCK:
         reset_dll_directory = os.name == "nt" and bool(bundle_root)
@@ -134,6 +156,7 @@ def _spawn_external(command: list[str], *, creationflags: int) -> subprocess.Pop
                 close_fds=True,
                 creationflags=creationflags,
                 env=env,
+                cwd=cwd,
             )
         finally:
             if reset_dll_directory:
