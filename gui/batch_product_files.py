@@ -379,18 +379,21 @@ class BatchProductFilesUi(QObject):
 
         self.editor.set_locked = MethodType(set_locked, self.editor)
 
-        original_start_prepare = self.controller.start_prepare
-
-        def start_prepare(_controller: Any, urls: list[str], config: Any, **kwargs: Any):
+        def capture_files(_controller: Any, _urls: list[str]) -> dict[str, Any]:
             mapping = self._files_by_url()
             _controller._supplemental_product_files_by_url = mapping
-            batch = original_start_prepare(urls, config, **kwargs)
+            return mapping
+
+        def attach_files(_controller: Any, batch: Any, mapping: dict[str, Any]) -> None:
             for job in batch.jobs:
                 files = mapping.get(str(job.product_url).casefold(), ())
                 self._write_job_sidecar(job, files)
-            return batch
 
-        self.controller.start_prepare = MethodType(start_prepare, self.controller)
+        self.controller.register_prepare_extension(
+            "batch_product_files",
+            before=capture_files,
+            after=attach_files,
+        )
 
         original_spawn = self.controller._spawn
 

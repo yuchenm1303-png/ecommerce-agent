@@ -6,8 +6,9 @@ import os
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
@@ -58,6 +59,22 @@ _BATCH_STATE_PUBLISH_MS = 180
 _SOURCE_WAITING = "WAITING_SOURCE_INTERACTION"
 
 
+@dataclass(frozen=True)
+class PrepareExtension:
+    """One explicit extension of Batch preparation.
+
+    ``before(controller, urls)`` reads its input (e.g. editor rows) before the
+    batch exists and returns a context; ``after(controller, batch, context)``
+    attaches that input to the created jobs. Extensions replace the earlier
+    practice of re-binding ``start_prepare`` with nested MethodType wrappers.
+    """
+
+    name: str
+    before: Callable[[Any, list[str]], Any] | None = None
+    after: Callable[[Any, Any, Any], None] | None = None
+    configure: Callable[[Any, Any], None] | None = None
+
+
 class BatchController(QObject):
     """Persistent batch scheduler around the canonical single-product engine.
 
@@ -85,6 +102,7 @@ class BatchController(QObject):
         super().__init__(parent)
         self.project_root = project_root.resolve()
         self._lanes = BatchAccountLaneRegistry()
+        self._prepare_extensions: list[PrepareExtension] = []
         self._processes = LaneProcessMap(self._lanes.current_key)
         self._buffers = LaneProcessDataMap(self._processes, self._lanes.current_key)
         self._journals: dict[QProcess, AsyncRunJournal] = {}
@@ -373,7 +391,60 @@ class BatchController(QObject):
                     if self._source_process_active_any_lane():
                         return
 
+    def register_prepare_extension(
+        self,
+        name: str,
+        *,
+        before: Callable[[Any, list[str]], Any] | None = None,
+        after: Callable[[Any, Any, Any], None] | None = None,
+        configure: Callable[[Any, Any], None] | None = None,
+    ) -> None:
+        key = str(name or "").strip()
+        if not key:
+            raise ValueError("prepare extension needs a name")
+        if any(extension.name == key for extension in self._prepare_extensions):
+            raise ValueError(f"prepare extension already registered: {key}")
+        self._prepare_extensions.append(PrepareExtension(key, before, after, configure))
+
+    def prepare_extension_names(self) -> list[str]:
+        return [extension.name for extension in self._prepare_extensions]
+
     def start_prepare(
+        self,
+        urls: list[str],
+        config: RunnerConfig,
+        *,
+        prepare_concurrency: int = BATCH_WORKER_DEFAULT,
+        skip_extensions: frozenset[str] | set[str] = frozenset(),
+    ) -> BatchRun:
+        """Create and start a batch, running registered extensions around it.
+
+        Order matches the former nested wrappers exactly: ``configure`` and
+        ``before`` hooks run in reverse registration order (outermost wrapper
+        first; ``configure`` may adjust the run config), the core runs
+        (including transport ownership and the first process pump), then
+        ``after`` hooks run in registration order (innermost first).
+        """
+
+        active = [item for item in self._prepare_extensions if item.name not in skip_extensions]
+        url_list = list(urls)
+        contexts: dict[str, Any] = {}
+        for extension in reversed(active):
+            if extension.configure is not None:
+                extension.configure(self, config)
+            if extension.before is not None:
+                contexts[extension.name] = extension.before(self, url_list)
+        batch = self._start_prepare_core(
+            url_list,
+            config,
+            prepare_concurrency=prepare_concurrency,
+        )
+        for extension in active:
+            if extension.after is not None:
+                extension.after(self, batch, contexts.get(extension.name))
+        return batch
+
+    def _start_prepare_core(
         self,
         urls: list[str],
         config: RunnerConfig,
@@ -1099,4 +1170,5 @@ class BatchController(QObject):
                     self.summary_changed.emit(batch.summary())
 
 
-__all__ = ["BatchController"]
+__all__ = [
+    "PrepareExtension","BatchController"]

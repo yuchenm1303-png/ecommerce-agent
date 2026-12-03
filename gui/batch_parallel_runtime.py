@@ -576,7 +576,9 @@ class BatchParallelRuntime:
             runtime._ensure_job_binding(_controller._job(job_id))
             runtime._original_start_source(job_id)
 
-        self.controller.start_prepare = MethodType(start_prepare, self.controller)
+        # Account transport ownership must enclose the core prepare, including
+        # its first process pump; registered prepare extensions run around it.
+        self.controller._start_prepare_core = MethodType(start_prepare, self.controller)
         self.controller.start_execution = MethodType(start_execution, self.controller)
         self.controller._spawn = MethodType(spawn, self.controller)
         self.controller._start_source = MethodType(start_source, self.controller)

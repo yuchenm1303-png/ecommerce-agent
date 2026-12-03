@@ -373,7 +373,6 @@ class AISettingsModalController:
         self.button.clicked.connect(self.open)
         self._panel: AISettingsContent | None = None
         self._runner_start: Callable[..., Any] | None = None
-        self._batch_start_prepare: Callable[..., Any] | None = None
         self._install_header_button()
         self._install_runtime_binding()
 
@@ -432,14 +431,10 @@ class AISettingsModalController:
         controller = getattr(batch_workspace, "controller", None)
         if controller is None:
             raise RuntimeError("AI settings requires installed Batch workspace")
-        self._batch_start_prepare = controller.start_prepare
-
-        def batch_start_prepare(urls, config, *args, **kwargs):
-            self._apply_runtime(config)
-            assert self._batch_start_prepare is not None
-            return self._batch_start_prepare(urls, config, *args, **kwargs)
-
-        controller.start_prepare = batch_start_prepare
+        controller.register_prepare_extension(
+            "ai_runtime_settings",
+            configure=lambda _controller, config: self._apply_runtime(config),
+        )
 
 
 def install_ai_settings_modal(window) -> AISettingsModalController:
