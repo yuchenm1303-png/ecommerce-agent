@@ -121,6 +121,9 @@ def fake_exec(app):
                 ),
                 "start_prepare_rebound": "start_prepare" in vars(controller),
                 "core_wrapped": "_start_prepare_core" in vars(controller),
+                "execution_extensions": controller.execution_extension_names(),
+                "start_execution_rebound": "start_execution" in vars(controller),
+                "execution_core_wrapped": "_start_execution_core" in vars(controller),
             }), flush=True)
             os._exit(0)
     os._exit(3)
@@ -192,6 +195,9 @@ def test_real_gui_registers_extensions_in_install_order(tmp_path) -> None:
     # start_prepare itself is no longer rebound; the around-wrappers sit on the core.
     assert probe["start_prepare_rebound"] is False
     assert probe["core_wrapped"] is True
+    assert probe["execution_extensions"] == ["listing_photo_ownership"]
+    assert probe["start_execution_rebound"] is False
+    assert probe["execution_core_wrapped"] is True
 
 
 def test_spawn_extensions_run_outermost_first_and_env_is_child_only(tmp_path, monkeypatch) -> None:
@@ -254,3 +260,21 @@ def test_url_editor_runs_row_decorators_and_lock_listeners_in_order(qtbot=None) 
     assert calls == [("a", row), ("b", row), ("lock-a", True), ("lock-b", True)]
     with pytest.raises(ValueError):
         editor.register_row_decorator("a", lambda row: None)
+
+
+def test_execution_extensions_run_before_core_in_reverse_order(tmp_path) -> None:
+    controller = BatchController(tmp_path)
+    calls: list[object] = []
+    controller._start_execution_core = lambda **kwargs: calls.append(("core", kwargs))
+    controller.register_execution_extension("A", lambda _c: calls.append("A"))
+    controller.register_execution_extension("B", lambda _c: calls.append("B"))
+
+    controller.start_execution(allow_save=True, upload_images=False, execute_concurrency=2)
+
+    assert calls == [
+        "B",
+        "A",
+        ("core", {"allow_save": True, "upload_images": False, "execute_concurrency": 2}),
+    ]
+    with pytest.raises(ValueError):
+        controller.register_execution_extension("A", lambda _c: None)

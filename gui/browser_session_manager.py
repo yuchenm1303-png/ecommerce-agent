@@ -83,9 +83,9 @@ class ManagedMakroBrowser(QObject):
             # Wrap the core (not start_prepare) so registered prepare
             # extensions keep running around the browser ownership checks.
             self._original_batch_prepare = self._batch_controller._start_prepare_core
-            self._original_batch_execute = self._batch_controller.start_execution
+            self._original_batch_execute = self._batch_controller._start_execution_core
             self._batch_controller._start_prepare_core = self._start_batch_prepare
-            self._batch_controller.start_execution = self._start_batch_execute
+            self._batch_controller._start_execution_core = self._start_batch_execute
             self._batch_controller.failed.connect(self._observe_failure)
 
         self._emit_status("CHECKING", "正在后台验证 Makro Browser 自动化控制")

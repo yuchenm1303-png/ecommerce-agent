@@ -24,7 +24,7 @@ def test_batch_manual_photos_are_job_owned_and_override_supplier_fallback() -> N
 
 
 def test_batch_manual_photos_refresh_again_immediately_before_execute() -> None:
-    assert "original = self.controller.start_execution" in PHOTO_OWNERSHIP
+    assert 'register_execution_extension("listing_photo_ownership", refresh_job_images)' in PHOTO_OWNERSHIP
     assert "matched = self._match_rows_to_urls(job.product_url for job in batch.jobs)" in PHOTO_OWNERSHIP
     assert "self._set_job_images(job, images)" in PHOTO_OWNERSHIP
 

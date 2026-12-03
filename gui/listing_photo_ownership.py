@@ -530,9 +530,7 @@ class ListingPhotoOwnership:
         )
 
     def _install_execute_refresh(self) -> None:
-        original = self.controller.start_execution
-
-        def start_execution(_controller: Any, *args: Any, **kwargs: Any):
+        def refresh_job_images(_controller: Any) -> None:
             batch = _controller.batch
             if batch is not None:
                 matched = self._match_rows_to_urls(job.product_url for job in batch.jobs)
@@ -540,9 +538,8 @@ class ListingPhotoOwnership:
                     images = matched[index] if index < len(matched) else None
                     if images is not None:
                         self._set_job_images(job, images)
-            return original(*args, **kwargs)
 
-        self.controller.start_execution = MethodType(start_execution, self.controller)
+        self.controller.register_execution_extension("listing_photo_ownership", refresh_job_images)
 
     def _install_execution_override(self) -> None:
         def route_listing_photos(_controller: Any, request: Any) -> None:
