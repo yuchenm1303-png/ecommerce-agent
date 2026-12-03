@@ -20,7 +20,14 @@ CompleteLeafFn = Callable[[str], str]
 
 @dataclass(slots=True)
 class TaxonomyNavigationBudget:
-    """Hard bounds that keep taxonomy exploration deterministic and finite."""
+    """Hard bounds that keep taxonomy exploration deterministic and finite.
+
+    ``max_node_attempts`` caps total clicks for the whole traversal.
+    ``max_backtracks`` caps sibling retries *per level of the current path*, so
+    dead ends inside one branch can never consume the parent's ability to try
+    its other branches (previously one wrong root branch could exhaust the
+    whole search and the other root categories were never considered).
+    """
 
     max_depth: int = 7
     max_node_attempts: int = 16
@@ -31,10 +38,7 @@ class TaxonomyNavigationBudget:
 
     @property
     def exhausted(self) -> bool:
-        return (
-            self.node_attempts >= self.max_node_attempts
-            or self.backtracks >= self.max_backtracks
-        )
+        return self.node_attempts >= self.max_node_attempts
 
 
 def _key(value: str) -> str:
@@ -223,8 +227,9 @@ def navigate_live_taxonomy(
 
         path_key = tuple(_key(item) for item in path)
         tried = budget.tried_by_path.setdefault(path_key, set())
+        level_backtracks = 0
 
-        while not budget.exhausted:
+        while not budget.exhausted and level_backtracks < budget.max_backtracks:
             live_values = _wait_for_stable_column(
                 page,
                 level=level,
@@ -285,8 +290,7 @@ def navigate_live_taxonomy(
                     return resolved
 
             budget.backtracks += 1
-            if budget.exhausted:
-                return ""
+            level_backtracks += 1
 
         return ""
 

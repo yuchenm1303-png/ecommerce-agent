@@ -132,3 +132,15 @@ def test_empty_selection_must_be_relation_none() -> None:
             ("heat sealer",),
             _candidates(),
         )
+
+
+def test_only_final_search_query_drops_the_later_queries_escape_hatch() -> None:
+    normal = build_vertical_pool_choice_request(_hints(), ("heat sealer",), _candidates())
+    final = build_vertical_pool_choice_request(_hints(), ("heat sealer",), _candidates(), final_query=True)
+
+    assert any("later retrieval queries" in rule for rule in normal["rules"])
+    assert not any("later retrieval queries" in rule for rule in final["rules"])
+    assert "LAST planned search query" in final["prompt_instruction"]
+    assert final["context"]["final_search_query"] is True
+    # The JSON contract and live-candidate whitelist are unchanged.
+    assert final["json_contract"] == normal["json_contract"]

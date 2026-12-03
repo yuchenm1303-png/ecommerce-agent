@@ -579,6 +579,7 @@ def _try_select_via_search(
             hints,
             (term,),
             current_candidates,
+            final_query=query_index == len(execution_terms),
         )
         _vertical_diag(
             "query_decision",
@@ -717,7 +718,7 @@ def _resume_partial_taxonomy(
             complete_leaf_fn=complete_leaf,
             wait_ms=wait_ms,
             max_depth=max(1, 7 - start_level),
-            max_node_attempts=12,
+            max_node_attempts=16,
             max_backtracks=5,
             transition_polls=18,
         )
@@ -749,7 +750,7 @@ def _select_via_taxonomy(
         complete_leaf_fn=complete_leaf,
         wait_ms=wait_ms,
         max_depth=7,
-        max_node_attempts=16,
+        max_node_attempts=20,
         max_backtracks=6,
         transition_polls=18,
     )

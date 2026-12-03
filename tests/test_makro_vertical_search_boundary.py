@@ -178,7 +178,7 @@ def test_ai_rejects_one_generation_then_selects_and_clicks_next_generation(monke
         rows = [distractor] if term == executed[0] else [selected]
         return rows, search
 
-    def choose(_provider, _hints, terms, candidates):
+    def choose(_provider, _hints, terms, candidates, **_kw):
         decisions.append((terms[0], [item.label for item in candidates]))
         return selected if terms == (executed[1],) else ""
 
@@ -224,7 +224,7 @@ def test_ai_selection_stops_ladder_immediately_without_any_requery(monkeypatch) 
         return [selected], search
 
     monkeypatch.setattr(vertical_selection, "_run_vertical_search_query", run_query)
-    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args: selected)
+    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args, **_kw: selected)
     monkeypatch.setattr(vertical_selection, "_current_target_values", lambda _page: ("", ""))
     monkeypatch.setattr(vertical_selection, "click_search_row", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(vertical_selection, "_complete_exact_live_vertical", lambda *_args, **_kwargs: "electric_hair_curler")
@@ -254,7 +254,7 @@ def test_selected_current_row_click_failure_is_execution_failure_not_new_search(
         return [selected], search
 
     monkeypatch.setattr(vertical_selection, "_run_vertical_search_query", run_query)
-    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args: selected)
+    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args, **_kw: selected)
     monkeypatch.setattr(vertical_selection, "_current_target_values", lambda _page: ("", ""))
     monkeypatch.setattr(vertical_selection, "click_search_row", lambda *_args, **_kwargs: False)
 
@@ -274,7 +274,7 @@ def test_duplicate_selected_rows_fail_at_current_execution_boundary(monkeypatch)
         "_run_vertical_search_query",
         lambda *_args, **_kwargs: ([selected, selected], search),
     )
-    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args: selected)
+    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args, **_kw: selected)
 
     with pytest.raises(RuntimeError, match="not one unique row in the current live"):
         vertical_selection._try_select_via_search(FakePage(), FakeProvider(), _hints(), wait_ms=80)
@@ -297,7 +297,7 @@ def test_query_local_dom_failure_continues_to_next_query(monkeypatch) -> None:
         return [selected], search
 
     monkeypatch.setattr(vertical_selection, "_run_vertical_search_query", run_query)
-    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args: selected)
+    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args, **_kw: selected)
     monkeypatch.setattr(vertical_selection, "_current_target_values", lambda _page: ("", ""))
     monkeypatch.setattr(vertical_selection, "click_search_row", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(vertical_selection, "_complete_exact_live_vertical", lambda *_args, **_kwargs: "shower_head")
@@ -320,7 +320,7 @@ def test_all_ai_none_closes_last_search_and_falls_back_without_click(monkeypatch
         "_run_vertical_search_query",
         lambda *_args, **_kwargs: (["Home & Kitchen / Bathroom Accessories / Soap Dishes"], search),
     )
-    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args: "")
+    monkeypatch.setattr(vertical_selection, "choose_vertical_candidate_pool", lambda *_args, **_kw: "")
     monkeypatch.setattr(vertical_selection, "_close_vertical_search", lambda *_args, **_kwargs: closed.append(True))
     monkeypatch.setattr(
         vertical_selection,

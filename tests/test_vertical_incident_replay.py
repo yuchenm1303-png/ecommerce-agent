@@ -62,7 +62,7 @@ def test_dyson_incident_selects_current_live_row_and_never_replays_owner_query(m
         rows = [selected, unrelated] if term == "electric hair curler" else [unrelated]
         return rows, search
 
-    def choose(_provider, _hints, terms, _candidates):
+    def choose(_provider, _hints, terms, _candidates, **_kw):
         term = terms[0]
         decisions.append(term)
         if term == "electric hair curler":

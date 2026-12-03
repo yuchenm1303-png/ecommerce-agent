@@ -377,14 +377,24 @@ def unsupported_candidate_constraints(hints: ListingBootstrapHints, candidate_la
     return tuple(sorted(token for token in candidate_tokens if not _token_is_supported(token, evidence_tokens)))
 
 
+_FINAL_QUERY_INSTRUCTION = (
+    "This is the LAST planned search query; no further search results will follow. If one live row is a genuinely "
+    "reasonable class for the sold product, choose it, using best_available_fit when it is the closest practical class. "
+    "Return none only when every live row is unrelated, or is an accessory, spare-part or consumable class for a product "
+    "that is not one."
+)
+
+
 def build_vertical_pool_choice_request(
     hints: ListingBootstrapHints,
     search_terms: tuple[str, ...],
     candidates: list[VerticalCandidateEvidence],
+    *,
+    final_query: bool = False,
 ) -> dict[str, Any]:
     allowed = [item.label for item in candidates]
     evidence = _reconciliation_context(hints)
-    return {
+    request = {
         "task": "choose_exact_makro_vertical_from_aggregated_live_search",
         "system_instruction": (
             "Choose exactly one Makro Vertical from the supplied current live candidates, or return none. "
@@ -427,6 +437,15 @@ def build_vertical_pool_choice_request(
         },
         "strict_json_schema": True,
     }
+    if final_query:
+        # Without this, the last query was judged as if better rows might still come,
+        # so usable closest-fit rows were rejected on every query.
+        request["prompt_instruction"] = _FINAL_QUERY_INSTRUCTION
+        request["rules"] = [
+            rule for rule in request["rules"] if "later retrieval queries" not in rule
+        ] + [_FINAL_QUERY_INSTRUCTION]
+        request["context"]["final_search_query"] = True
+    return request
 
 
 def choose_vertical_candidate_pool(
@@ -434,6 +453,8 @@ def choose_vertical_candidate_pool(
     hints: ListingBootstrapHints,
     search_terms: tuple[str, ...],
     candidates: list[VerticalCandidateEvidence],
+    *,
+    final_query: bool = False,
 ) -> str:
     requested = current_requested_vertical()
     if requested:
@@ -460,7 +481,9 @@ def choose_vertical_candidate_pool(
 
     if not candidates:
         return ""
-    raw = provider.extract_json(build_vertical_pool_choice_request(hints, search_terms, candidates))
+    raw = provider.extract_json(
+        build_vertical_pool_choice_request(hints, search_terms, candidates, final_query=final_query)
+    )
     if not isinstance(raw, dict):
         raise ValueError("live Vertical chooser response must be a JSON object")
     selected = _clean(raw.get("selected_vertical"))
