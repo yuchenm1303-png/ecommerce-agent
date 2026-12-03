@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import Signal, Qt, QUrl, QTimer
@@ -61,6 +61,7 @@ from app.ai_service_settings import (
     has_ai_service_key,
     load_ai_service_settings,
     save_ai_service_key,
+    save_ai_service_settings,
 )
 from .ai_settings_surface import AISettingsModalController as _BaseAISettingsModalController
 
@@ -228,7 +229,10 @@ class AISettingsContent(QWidget):
         note.setObjectName("aiHint")
         note.setWordWrap(True)
         form.addWidget(note, 1, 0, 1, 2)
-        self.qwen_base = self._input(read_only=True)
+        # Editable: Bailian keys bound to a business workspace (sk-ws-…) only work
+        # against that workspace's own endpoint, shown on the console's API Key page.
+        self.qwen_base = self._input("https://dashscope.aliyuncs.com/compatible-mode/v1")
+        self.qwen_base.setToolTip("业务空间 Key 请填写百炼控制台「API Key」页显示的该业务空间 Base URL。")
         self.qwen_semantic = self._input(read_only=True)
         self.qwen_fact = self._input(read_only=True)
         self.qwen_web = self._input(read_only=True)
@@ -903,6 +907,14 @@ class AISettingsContent(QWidget):
                     save_ai_service_key(value)
             if not has_ai_service_key():
                 QMessageBox.warning(self, "Qwen Key 未配置", "请先配置官方 Qwen API Key。")
+                return
+            try:
+                current = load_ai_service_settings()
+                base_url = self.qwen_base.text().strip().rstrip("/")
+                if base_url and base_url != current.base_url:
+                    save_ai_service_settings(replace(current, base_url=base_url))
+            except Exception as exc:
+                QMessageBox.warning(self, "Base URL 无效", str(exc))
                 return
             save_active_ai_source(AI_SOURCE_QWEN)
             self.reload()
