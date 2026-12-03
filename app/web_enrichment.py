@@ -26,6 +26,7 @@ from .live_field_contract import execution_contract
 from .providers.dashscope_web_search import WebSearchJSONResult, WebSearchSource
 from .semantic_grounding import GroundingCatalog, TEXT_KIND
 from .source_bundle import normalize_key
+from .atomic_io import write_json_atomic
 
 
 WEB_SEARCH_CONTRACT_VERSION = 20
@@ -500,10 +501,7 @@ def _run_research(
         return None, 1, False, f"web product research failed: {exc}"
 
     if cache_path is not None:
-        cache_path.parent.mkdir(parents=True, exist_ok=True)
-        temp = cache_path.with_suffix(cache_path.suffix + ".tmp")
-        temp.write_text(json.dumps(_serialize_search_result(result), ensure_ascii=False, indent=2), encoding="utf-8")
-        temp.replace(cache_path)
+        write_json_atomic(cache_path, _serialize_search_result(result))
     return result, 1, False, ""
 
 
@@ -867,5 +865,5 @@ def write_enriched_ai_decision_packet(
     payload["web_sources"] = [item.as_dict() for item in web_sources]
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(target, payload)
     return target
