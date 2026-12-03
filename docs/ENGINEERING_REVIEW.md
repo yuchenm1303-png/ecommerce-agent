@@ -159,6 +159,10 @@
 | `claude/phase2-environment` | 阶段 3 的 1、2、3、5 项（Edge 工作目录、更新前关闭全部自有 Edge、禁用网页翻译、统一原子写入）；发现旧的安装清理只关 9222，而账号浏览器实际在 12000–31999 端口 | 已推送 |
 | `claude/phase3-test-ci` | 阶段 2 的 2、3、5 项：Windows 安装包冒烟加入"启动安装版 GUI"和"Edge 运行中卸载"；probe 测试全部修复（扫描器在图库区段白等 10 秒）；生产执行器的真实 DOM 行为测试 | 已推送 |
 
+| `claude/phase4-architecture` | 阶段 4 第 1、2 项部分完成：核心执行器不再依赖旧 CLI；删除无调用方模块；`start_prepare`（7 层）与 `_spawn`（4 层）改为显式扩展点，方法替换 41 → 28 处；意图环境变量改为只注入子进程。修复：同链接多行意图在重启后错乱；批量/单品自动上架图从未按意图排序；删除永远不触发的"关键字段需确认"门 | 已推送 |
+
+仍待处理的方法替换（28 处）：`editor.add_row` / `set_locked`（批量链接编辑器，6 处）、`start_execution` / `_finished`（各 2 处）、`window._start_mode`（3 处）及单品执行入口若干。另有 `app/batch_step3_prepare` 对顶层工作流脚本的延迟导入。
+
 新发现（Windows CI 实测）：`gui/native_window_shell.py` 用 Win32 `SetParent` 把 QWidget 层嵌入 Qt Quick 窗口，嵌入失败时直接抛异常，进程随后以 0xC0000005 退出，没有降级路径。真实桌面通常能嵌入成功，但远程桌面/特殊显卡环境下的失败会表现为"启动即崩溃"。列入阶段 4：嵌入失败时回退到不嵌入的兼容显示，并登记为降级组件。
 
 暂缓：阶段 3 第 4 项（换端口/校验归属，受 AGENTS.md 端口约定约束，需 Windows 实机）；阶段 3 第 6 项（QML 软件渲染兜底，需 Windows 实机）；阶段 2 第 1 项（main 分支保护，需所有者确认，且应在 CI 转绿后开启）。
