@@ -50,6 +50,8 @@ class _CardControls:
     delete: QPushButton
     hint: QLabel
 
+_ROW_BINDING_EXTENSION = "batch_individual_row_binding"
+
 
 class BatchIndividualControls(QObject):
     """Per-link start/stop/delete/resume on the canonical BatchController.
@@ -159,17 +161,16 @@ class BatchIndividualControls(QObject):
 
     # --------------------------------------------------------- controller hooks
     def _install_controller_hooks(self) -> None:
-        self._original_start_prepare = self.controller.start_prepare
-
-        def start_prepare(_controller: Any, urls: list[str], config: Any, **kwargs: Any):
-            matched_rows = self._match_rows(urls)
-            batch = self._original_start_prepare(urls, config, **kwargs)
+        def bind_rows(_controller: Any, batch: Any, matched_rows: list[Any]) -> None:
             self._batch_id = str(batch.batch_id)
             for row, job in zip(matched_rows, batch.jobs):
                 self._bind_row_job(row, job)
-            return batch
 
-        self.controller.start_prepare = MethodType(start_prepare, self.controller)
+        self.controller.register_prepare_extension(
+            _ROW_BINDING_EXTENSION,
+            before=lambda _controller, urls: self._match_rows(urls),
+            after=bind_rows,
+        )
 
         self._original_finished = self.controller._finished
 
@@ -225,10 +226,13 @@ class BatchIndividualControls(QObject):
         try:
             config = self._runtime_config(url)
             if self.controller.batch is None:
-                batch = self._original_start_prepare(
+                # Run every other prepare extension, but bind the clicked row
+                # explicitly below (URL matching could pick a duplicate row).
+                batch = self.controller.start_prepare(
                     [url],
                     config,
                     prepare_concurrency=int(self.workspace.worker_count.value()),
+                    skip_extensions={_ROW_BINDING_EXTENSION},
                 )
                 job = batch.jobs[0]
                 self._batch_id = str(batch.batch_id)

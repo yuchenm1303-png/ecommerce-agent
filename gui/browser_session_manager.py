@@ -85,9 +85,11 @@ class ManagedMakroBrowser(QObject):
         window.execution_runner.failed.connect(self._observe_failure)
 
         if self._batch_controller is not None:
-            self._original_batch_prepare = self._batch_controller.start_prepare
+            # Wrap the core (not start_prepare) so registered prepare
+            # extensions keep running around the browser ownership checks.
+            self._original_batch_prepare = self._batch_controller._start_prepare_core
             self._original_batch_execute = self._batch_controller.start_execution
-            self._batch_controller.start_prepare = self._start_batch_prepare
+            self._batch_controller._start_prepare_core = self._start_batch_prepare
             self._batch_controller.start_execution = self._start_batch_execute
             self._batch_controller.failed.connect(self._observe_failure)
 

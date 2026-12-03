@@ -504,17 +504,16 @@ class ListingPhotoOwnership:
         return matched
 
     def _install_prepare_binding(self) -> None:
-        original = self.controller.start_prepare
-
-        def start_prepare(_controller: Any, urls: list[str], config: Any, **kwargs: Any):
-            pending = self._match_rows_to_urls(urls)
-            batch = original(urls, config, **kwargs)
+        def attach_images(_controller: Any, batch: Any, pending: list[Any]) -> None:
             for index, job in enumerate(batch.jobs):
                 images = pending[index] if index < len(pending) else None
                 self._set_job_images(job, images or ())
-            return batch
 
-        self.controller.start_prepare = MethodType(start_prepare, self.controller)
+        self.controller.register_prepare_extension(
+            "listing_photo_ownership",
+            before=lambda _controller, urls: self._match_rows_to_urls(urls),
+            after=attach_images,
+        )
 
     def _install_execute_refresh(self) -> None:
         original = self.controller.start_execution

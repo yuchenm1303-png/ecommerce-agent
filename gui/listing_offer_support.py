@@ -353,19 +353,18 @@ class ListingOfferSupport(QObject):
 
         self.window._start_mode = MethodType(start_mode, self.window)
 
-        original_start_prepare = self.controller.start_prepare
-
-        def start_prepare(_controller: Any, urls: list[str], config: Any, **kwargs: Any):
-            mapping = self._batch_intent_by_url()
-            batch = original_start_prepare(urls, config, **kwargs)
+        def apply_url_intents(_controller: Any, batch: Any, mapping: dict[str, str]) -> None:
             for job in batch.jobs:
                 intent = _clean_intent(mapping.get(supplier_request_identity(job.product_url), ""))
                 job.listing_intent = intent
                 _write_intent_sidecar(Path(job.run_dir).parent, intent)
             _controller._persist_emit(immediate=True)
-            return batch
 
-        self.controller.start_prepare = MethodType(start_prepare, self.controller)
+        self.controller.register_prepare_extension(
+            "listing_offer_url_intent",
+            before=lambda _controller, _urls: self._batch_intent_by_url(),
+            after=apply_url_intents,
+        )
 
         original_spawn = self.controller._spawn
 

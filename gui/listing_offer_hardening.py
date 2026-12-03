@@ -100,26 +100,23 @@ class ListingOfferHardening:
 
         self.support._job_intent = MethodType(job_intent, self.support)
 
-        original_controller_start = self.controller.start_prepare
+        def apply_row_intents(_controller: Any, batch: Any, pending: list[str]) -> None:
+            if len(pending) != len(batch.jobs):
+                return
+            # A new batch owns a fresh per-job map; each row's intent is
+            # persisted on its own job (no URL-keyed collisions).
+            _controller._listing_offer_intent_by_job_id = {}
+            for index, job in enumerate(batch.jobs):
+                record_job_intent(_controller, job, pending[index])
+            _controller._persist_emit(immediate=True)
 
-        def controller_start(
-            _controller: Any,
-            urls: list[str],
-            config: RunnerConfig,
-            **kwargs: Any,
-        ):
-            pending = list(getattr(_controller, "_listing_offer_pending_intents", []))
-            batch = original_controller_start(urls, config, **kwargs)
-            if len(pending) == len(batch.jobs):
-                # A new batch owns a fresh per-job map; each row's intent is
-                # persisted on its own job (no URL-keyed collisions).
-                _controller._listing_offer_intent_by_job_id = {}
-                for index, job in enumerate(batch.jobs):
-                    record_job_intent(_controller, job, pending[index])
-                _controller._persist_emit(immediate=True)
-            return batch
-
-        self.controller.start_prepare = MethodType(controller_start, self.controller)
+        self.controller.register_prepare_extension(
+            "listing_offer_row_intent",
+            before=lambda _controller, _urls: list(
+                getattr(_controller, "_listing_offer_pending_intents", [])
+            ),
+            after=apply_row_intents,
+        )
 
         def workspace_start(_workspace: Any) -> None:
             if _workspace.busy_guard():

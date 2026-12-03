@@ -1,0 +1,164 @@
+"""Batch preparation extensions replace nested start_prepare MethodType wrappers.
+
+The runner must reproduce the old nesting exactly: "before" parts ran outermost
+wrapper first (reverse install order), the core ran, then "after" parts ran
+innermost first (install order).
+"""
+
+from __future__ import annotations
+
+import os
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("PySide6")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from gui.batch_runner import BatchController  # noqa: E402
+
+
+def _controller(tmp_path, log):
+    controller = BatchController(tmp_path)
+    batch = SimpleNamespace(batch_id="B1", jobs=[SimpleNamespace(job_id="JOB-001")])
+
+    def core(urls, config, *, prepare_concurrency):
+        log.append(("core", tuple(urls), prepare_concurrency))
+        return batch
+
+    controller._start_prepare_core = core
+    return controller, batch
+
+
+def _register(controller, name, log):
+    controller.register_prepare_extension(
+        name,
+        before=lambda _c, urls, n=name: log.append(("before", n)) or f"ctx-{n}",
+        after=lambda _c, batch, ctx, n=name: log.append(("after", n, ctx)),
+    )
+
+
+def test_order_matches_the_former_nested_wrappers(tmp_path) -> None:
+    log: list[tuple] = []
+    controller, batch = _controller(tmp_path, log)
+    for name in ("A", "B", "C"):  # install order
+        _register(controller, name, log)
+
+    result = controller.start_prepare(["u1", "u2"], object(), prepare_concurrency=3)
+
+    # Reference: what three nested MethodType wrappers (A innermost) did.
+    expected: list[tuple] = []
+
+    def core_ref(urls):
+        expected.append(("core", tuple(urls), 3))
+        return batch
+
+    def wrap(inner, name):
+        def outer(urls):
+            expected.append(("before", name))
+            out = inner(urls)
+            expected.append(("after", name, f"ctx-{name}"))
+            return out
+
+        return outer
+
+    chain = core_ref
+    for name in ("A", "B", "C"):
+        chain = wrap(chain, name)
+    chain(["u1", "u2"])
+
+    assert result is batch
+    assert log == expected
+    assert controller.prepare_extension_names() == ["A", "B", "C"]
+
+
+def test_skip_extensions_and_duplicate_names(tmp_path) -> None:
+    log: list[tuple] = []
+    controller, _batch = _controller(tmp_path, log)
+    _register(controller, "A", log)
+    _register(controller, "B", log)
+
+    controller.start_prepare(["u"], object(), prepare_concurrency=1, skip_extensions={"B"})
+    assert [entry for entry in log if entry[0] != "core"] == [("before", "A"), ("after", "A", "ctx-A")]
+
+    with pytest.raises(ValueError):
+        _register(controller, "A", log)
+
+
+def test_core_failure_skips_after_hooks(tmp_path) -> None:
+    log: list[tuple] = []
+    controller = BatchController(tmp_path)
+
+    def failing_core(urls, config, *, prepare_concurrency):
+        raise RuntimeError("Batch 已在运行。")
+
+    controller._start_prepare_core = failing_core
+    _register(controller, "A", log)
+    with pytest.raises(RuntimeError):
+        controller.start_prepare(["u"], object())
+    assert log == [("before", "A")]
+
+
+_PROBE = r"""
+import json, os, sys
+from PySide6.QtWidgets import QApplication
+import run_local_gui
+
+def fake_exec(app):
+    for widget in QApplication.topLevelWidgets():
+        workspace = getattr(widget, "batch_workspace", None)
+        if workspace is not None:
+            controller = workspace.controller
+            print("PROBE" + json.dumps({
+                "extensions": controller.prepare_extension_names(),
+                "start_prepare_rebound": "start_prepare" in vars(controller),
+                "core_wrapped": "_start_prepare_core" in vars(controller),
+            }), flush=True)
+            os._exit(0)
+    os._exit(3)
+
+QApplication.exec = fake_exec
+sys.exit(run_local_gui.main())
+"""
+
+
+def test_real_gui_registers_extensions_in_install_order(tmp_path) -> None:
+    """Boot the real GUI (subprocess) and inspect the wired controller."""
+
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    env = {
+        **os.environ,
+        "ECOMMERCE_AGENT_DATA_DIR": str(tmp_path / "data"),
+        "ECOMMERCE_AGENT_DISABLE_UPDATE_CHECK": "1",
+        "PYTHONPATH": str(root),
+    }
+    if sys.platform != "win32":
+        env["QT_QPA_PLATFORM"] = "offscreen"
+    result = subprocess.run(
+        [sys.executable, "-c", _PROBE],
+        cwd=str(root),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    line = next((l for l in result.stdout.splitlines() if l.startswith("PROBE")), "")
+    assert line, f"exit={result.returncode}\n{result.stdout[-2000:]}\n{result.stderr[-3000:]}"
+    probe = json.loads(line[len("PROBE"):])
+
+    assert probe["extensions"] == [
+        "ai_runtime_settings",
+        "listing_offer_url_intent",
+        "batch_product_files",
+        "listing_offer_row_intent",
+        "listing_photo_ownership",
+        "batch_individual_row_binding",
+    ]
+    # start_prepare itself is no longer rebound; the around-wrappers sit on the core.
+    assert probe["start_prepare_rebound"] is False
+    assert probe["core_wrapped"] is True
