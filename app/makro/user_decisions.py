@@ -18,7 +18,7 @@ from app.makro.domain import MakroDomainAdapter
 from app.makro.field_engine import control_locator, read_control
 from app.makro.runtime_contract import RuntimeEvent, RuntimeState
 from app.required_overrides import required_override_binding
-from makro_preview_listing import _item_identity, _open_and_index_section
+from app.makro.step3_support import _item_identity, _open_and_index_section
 
 
 _USER_EVENT_STATE = "__listingStudioUserDecisionEvents"

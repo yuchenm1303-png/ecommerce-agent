@@ -46,7 +46,7 @@ from app.required_overrides import apply_required_overrides, load_required_overr
 from app.semantic_grounding import build_grounding_catalog
 from app.task_control import initialize_task_control, safe_pause_point
 from app.makro.photo_acceptance import harden_completion_result, harden_execution_outcome
-from makro_preview_listing import (
+from app.makro.step3_support import (
     _assert_clean_step3_start,
     _assert_single_listing_tab,
     _blocked_reason_summary,
