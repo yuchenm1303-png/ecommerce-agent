@@ -650,25 +650,9 @@ class ListingPhotoOwnership:
                 add_button.setToolTip(
                     "可多选 PDF / Word / 表格 / 图片 / ZIP；全部只作为当前商品的 AI / Resolver 补充证据。"
                 )
-
-        original_refresh = getattr(files_ui, "_refresh_row", None)
-        if callable(original_refresh):
-            def refresh_row(_files_ui: Any, row: Any) -> None:
-                original_refresh(row)
-                button = getattr(row, "product_files_button", None)
-                if not isinstance(button, QPushButton):
-                    return
-                files = tuple(_files_ui._row_files(row))
-                opened = bool(getattr(_files_ui, "_active_row", None) is row and _files_ui._panel.isVisible())
-                button.setText(f"辅助资料 {len(files)}  {'▴' if opened else '▾'}")
-                button.setToolTip(
-                    "只作为 AI / Resolver 商品证据，不会上传到 Makro Product Photos。"
-                    + (("\n" + "\n".join(path.name for path in files[:8])) if files else "")
-                )
-
-            files_ui._refresh_row = MethodType(refresh_row, files_ui)
-            for row in list(self.editor.rows):
-                files_ui._refresh_row(row)
+        # Re-render existing rows with the "辅助资料" wording.
+        for row in list(self.editor.rows):
+            files_ui._refresh_row(row)
 
 
 def install_listing_photo_ownership(window: Any) -> ListingPhotoOwnership:

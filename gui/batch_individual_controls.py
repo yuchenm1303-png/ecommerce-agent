@@ -75,7 +75,6 @@ class BatchIndividualControls(QObject):
         self._stop_requested: set[tuple[str, str]] = set()
         self._batch_id = ""
 
-        self._install_job_owned_product_files()
         self._install_row_hooks()
         self._install_controller_hooks()
         for row in list(self.editor.rows):
@@ -577,22 +576,6 @@ class BatchIndividualControls(QObject):
         set_images = getattr(photos, "_set_job_images", None)
         if callable(set_images):
             set_images(job, files)
-
-    def _install_job_owned_product_files(self) -> None:
-        files_ui = getattr(self.window, "_batch_product_files_ui", None)
-        if files_ui is None or bool(getattr(files_ui, "_job_owned_files_installed", False)):
-            return
-        original = files_ui._job_files
-
-        def job_files(_files_ui: Any, job: Any) -> tuple[Path, ...]:
-            mapping = getattr(self.controller, "_supplemental_product_files_by_job_id", None)
-            job_id = str(getattr(job, "job_id", ""))
-            if isinstance(mapping, dict) and job_id in mapping:
-                return tuple(Path(value).resolve() for value in mapping[job_id])
-            return tuple(original(job))
-
-        files_ui._job_files = MethodType(job_files, files_ui)
-        files_ui._job_owned_files_installed = True
 
     # --------------------------------------------------------------- sync state
     def _match_rows(self, urls: list[str]) -> list[Any]:
