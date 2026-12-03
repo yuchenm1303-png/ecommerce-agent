@@ -129,6 +129,20 @@ def _supplier_listing_images(run_dir: Path) -> tuple[Path, ...]:
     return tuple(output)
 
 
+def _rank_by_offer_intent(paths: tuple[Path, ...], run_dir: Path, intent: str) -> tuple[Path, ...]:
+    """Stable, set-preserving reorder of automatic supplier photos by offer intent.
+
+    Uses existing image observations only (no new vision call). Manual photo
+    selections are never reordered.
+    """
+
+    if not paths or not str(intent or "").strip():
+        return tuple(paths)
+    from .listing_offer_support import rank_listing_images
+
+    return tuple(rank_listing_images(list(paths), run_dir, str(intent)))
+
+
 class ListingPhotoOwnership:
     """Keep AI auxiliary evidence and Makro Product Photos as separate intents.
 
@@ -246,7 +260,17 @@ class ListingPhotoOwnership:
                     return
 
                 result = getattr(_window, "current_result", None)
-                automatic = _supplier_listing_images(Path(result.run_dir)) if result is not None else ()
+                automatic = (
+                    _rank_by_offer_intent(
+                        _supplier_listing_images(Path(result.run_dir)),
+                        Path(result.run_dir),
+                        _window.listing_intent_input.text()
+                        if hasattr(_window, "listing_intent_input")
+                        else "",
+                    )
+                    if result is not None
+                    else ()
+                )
                 if not automatic:
                     QMessageBox.warning(
                         _window,
@@ -537,7 +561,11 @@ class ListingPhotoOwnership:
             try:
                 job = _controller._job(request.job_id)
                 manual = self._job_images(job)
-                chosen = manual or _supplier_listing_images(Path(job.run_dir))
+                chosen = manual or _rank_by_offer_intent(
+                    _supplier_listing_images(Path(job.run_dir)),
+                    Path(job.run_dir),
+                    str(getattr(job, "listing_intent", "") or ""),
+                )
             except Exception:
                 manual = ()
                 chosen = ()

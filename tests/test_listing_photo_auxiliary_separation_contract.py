@@ -24,7 +24,8 @@ def test_auxiliary_images_are_never_promoted_to_manual_listing_photos() -> None:
 def test_automatic_photo_fallback_excludes_customer_pack_images() -> None:
     assert 'customer_images = _customer_pack_images(outputs)' in SOURCE
     assert 'if path in customer_images' in SOURCE
-    assert 'chosen = manual or _supplier_listing_images(Path(job.run_dir))' in SOURCE
+    assert 'chosen = manual or _rank_by_offer_intent(' in SOURCE
+    assert '_supplier_listing_images(Path(job.run_dir))' in SOURCE
     assert '"auxiliary_images=excluded"' in SOURCE
 
 

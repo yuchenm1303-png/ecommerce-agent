@@ -201,12 +201,6 @@ class BatchLifecycleManager(QObject):
             for job_id in job_ids:
                 pending_logs.pop(job_id, None)
 
-        support = getattr(self.workspace.window(), "_listing_offer_support", None)
-        panels = getattr(support, "_batch_required_panels", None)
-        if isinstance(panels, dict):
-            for job_id in job_ids:
-                panels.pop(job_id, None)
-
         self.controller._persist_emit()
         if not batch.jobs:
             self.controller.state_changed.emit("当前批次为空 · 可编辑链接并开始下一批")

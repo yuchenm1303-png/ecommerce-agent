@@ -56,3 +56,42 @@ def test_duplicate_url_rows_keep_their_own_intent_after_restart(tmp_path: Path) 
 
     resolved = [ListingOfferSupport._job_intent(job) for job in restored.jobs]
     assert resolved == ["Black", "White"]
+
+
+def _resolver_run(tmp_path: Path, observations: dict[str, str]) -> tuple[Path, list[Path]]:
+    run_dir = tmp_path / "workflow"
+    resolver = run_dir / "03-hot-resolver" / "resolve-ai-1"
+    resolver.mkdir(parents=True)
+    images = []
+    for name in observations:
+        image = resolver / name
+        image.write_bytes(b"jpeg")
+        images.append(image)
+    obs_path = resolver / "image-observations.json"
+    obs_path.write_text(
+        json.dumps(
+            [{"origin": str(resolver / name), "visible_text": text, "facts": []} for name, text in observations.items()]
+        ),
+        encoding="utf-8",
+    )
+    (resolver / "run-manifest.json").write_text(
+        json.dumps({"outputs": {"image_observations": str(obs_path)}}), encoding="utf-8"
+    )
+    return run_dir, images
+
+
+def test_offer_intent_reorders_automatic_photos_without_changing_the_set(tmp_path: Path) -> None:
+    from gui.listing_photo_ownership import _rank_by_offer_intent
+
+    run_dir, images = _resolver_run(
+        tmp_path,
+        {"white.jpg": "white purifier front", "black.jpg": "black purifier with 2 oils", "box.jpg": "package box"},
+    )
+
+    ranked = _rank_by_offer_intent(tuple(images), run_dir, "Black purifier")
+
+    assert ranked[0].name == "black.jpg"
+    assert sorted(path.name for path in ranked) == sorted(path.name for path in images)
+    # No intent or no distinguishing observation: original order is kept.
+    assert _rank_by_offer_intent(tuple(images), run_dir, "") == tuple(images)
+    assert _rank_by_offer_intent(tuple(images), run_dir, "Green") == tuple(images)
