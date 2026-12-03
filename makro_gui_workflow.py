@@ -52,6 +52,7 @@ from makro_one_link import (
     _single_run_dir,
     build_parser as build_one_link_parser,
 )
+from app.atomic_io import write_json_atomic
 
 WORKFLOW_MODES = ("step1", "step2", "step3", "full")
 _PHASE_KEY = {
@@ -106,7 +107,7 @@ def _write_manifest(path: Path, payload: dict[str, Any]) -> None:
         makro_target_id=str(payload.get("makro_target_id") or ""),
         ownership_mode=str(payload.get("ownership_mode") or ""),
     )
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(path, payload)
 
 
 def _listing_page(

@@ -17,6 +17,7 @@ from app.makro.requested_vertical import (
     REQUESTED_VERTICAL_ENV,
     clean_requested_vertical,
 )
+from app.atomic_io import write_json_atomic
 
 _GUIDANCE_LIMIT = 1000
 _MODEL_KEYWORDS_LIMIT = 500
@@ -78,7 +79,7 @@ def _write_sidecar(
         },
     }
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(target, payload)
 
 
 def _install_vertical_input_mode(window: Any) -> None:

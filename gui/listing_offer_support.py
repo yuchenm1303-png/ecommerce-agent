@@ -34,6 +34,7 @@ from app.source_bundle import normalize_key
 from app.supplier_url_identity import supplier_request_identity
 from .real_execution import FULL_STEP3
 from .result_loader import latest_fill_plan, latest_live_schema, latest_resolver_manifest
+from app.atomic_io import write_json_atomic
 
 
 _INTENT_SIDECAR = "listing-intent.json"
@@ -53,7 +54,7 @@ def _write_intent_sidecar(root: Path, intent: str) -> None:
         "note": "Per-listing sold variant/bundle scope; not the Makro seller SKU identifier.",
     }
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(target, payload)
 
 
 def _with_process_intent(intent: str, callback: Any) -> Any:
@@ -536,10 +537,7 @@ class ListingOfferSupport(QObject):
                     if str(item.get("field_id") or "") not in protected_ids
                 ]
                 merged_overrides.extend(protected_users.values())
-                override_path.write_text(
-                    json.dumps({"overrides": merged_overrides}, ensure_ascii=False, indent=2),
-                    encoding="utf-8",
-                )
+                write_json_atomic(override_path, {"overrides": merged_overrides})
             return self._rank_batch_upload_args(job, args)
 
         self.controller._execution_args = MethodType(execution_args, self.controller)
@@ -674,10 +672,7 @@ class ListingOfferSupport(QObject):
         path = _override_path(Path(job.run_dir))
         if path is None:
             return
-        path.write_text(
-            json.dumps({"overrides": overrides}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        write_json_atomic(path, {"overrides": overrides})
         job.status = "READY"
         job.stage_detail = "关键字段已确认 · 可真实填写"
         job.error = ""

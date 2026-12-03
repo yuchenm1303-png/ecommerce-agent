@@ -18,6 +18,7 @@ from .catalog_taxonomy import (
 )
 from .listing import parse_makro_listing_url
 from .listing_creation import _vertical_confirmation_content, is_brand_step
+from app.atomic_io import write_json_atomic
 
 
 # v1 scanned page-global clickable columns and could ingest Dashboard navigation.
@@ -125,9 +126,7 @@ def save_checkpoint(state: dict[str, Any], path: str | Path) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     state["updated_at"] = _utc_now()
-    temp = target.with_suffix(target.suffix + ".tmp")
-    temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(target)
+    write_json_atomic(target, state)
     return target
 
 
@@ -231,9 +230,7 @@ def write_catalog_outputs(
     payload = build_catalog_payload(state)
 
     catalog_path = root / CATALOG_NAME
-    temp = catalog_path.with_suffix(catalog_path.suffix + ".tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(catalog_path)
+    write_json_atomic(catalog_path, payload)
 
     csv_path = root / LEAVES_CSV_NAME
     csv_temp = csv_path.with_suffix(csv_path.suffix + ".tmp")

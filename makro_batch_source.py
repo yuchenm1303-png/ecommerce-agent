@@ -40,6 +40,7 @@ from app.source_interaction import (
     configure_source_page_state_provider,
 )
 from app.workflow_diagnostics import configure_diagnostics, diag_event
+from app.atomic_io import write_json_atomic
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -84,9 +85,7 @@ def _now() -> str:
 def _write_source_outcome(output_dir: Path, payload: dict[str, Any]) -> Path:
     target = output_dir / SOURCE_OUTCOME_FILENAME
     body = {"schema": 1, "updated_at": _now(), **payload}
-    temp = target.with_name(f".{target.name}.tmp")
-    temp.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(target)
+    write_json_atomic(target, body)
     return target
 
 
@@ -298,7 +297,7 @@ def main() -> int:
         "browser_closed": False,
     }
     manifest = output_dir / "batch-source.json"
-    manifest.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(manifest, payload)
     outcome = _write_source_outcome(
         output_dir,
         {
