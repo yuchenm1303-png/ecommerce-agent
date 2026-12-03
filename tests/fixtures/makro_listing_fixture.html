@@ -113,8 +113,12 @@
     (function () {
       const body = document.getElementById('product-description-body');
       const card = body.closest('[class*="styles__Card-"]');
-      const editBtn = card.querySelector('button');
+      const right = card.querySelector('[class*="TitleRightSection"]');
+      // Like the real portal: EDIT is replaced by Cancel + Save while expanded.
+      function bindEdit() {
+      const editBtn = right.querySelector('button');
       editBtn.addEventListener('click', () => {
+        right.innerHTML = '<a class="styles__ModalCancelBtn-sc-15uuf5r-0 scybi">Cancel</a><button data-testid="button" class="styles__ButtonStyle-j8t3qi-0 dvMFsR"> Save </button>';
         body.innerHTML = [
           '<div class="styles__WebsiteSection-sc-1ipgdlp-7 xfuvk">',
           '  <div class="styles__FocusWrapper-sc-1rwpktv-1 hiWZTo">',
@@ -127,12 +131,17 @@
           '      </div>',
           '    </div>',
           '  </div>',
-          '</div>',
-          '<a class="styles__ModalCancelBtn-sc-15uuf5r-0 scybi">Cancel</a>'
+          '</div>'
         ].join('\n');
-        const cancel = body.querySelector('a');
-        cancel.addEventListener('click', () => { body.innerHTML = ''; });
+        const collapse = () => {
+          body.innerHTML = '';
+          right.innerHTML = '<button data-testid="button" class="styles__ButtonStyle-j8t3qi-0 byDDwa">EDIT</button>';
+          bindEdit();
+        };
+        right.querySelector('a').addEventListener('click', collapse);
       });
+      }
+      bindEdit();
     })();
   </script>
 </body>
