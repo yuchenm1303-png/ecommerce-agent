@@ -161,6 +161,8 @@
 
 | `claude/phase4-architecture` | 阶段 4 第 1、2 项部分完成：核心执行器不再依赖旧 CLI；删除无调用方模块；`start_prepare`（7 层）与 `_spawn`（4 层）改为显式扩展点，方法替换 41 → 28 处；意图环境变量改为只注入子进程。修复：同链接多行意图在重启后错乱；批量/单品自动上架图从未按意图排序；删除永远不触发的"关键字段需确认"门 | 已推送 |
 
+| `claude/unify-v069` | **统一分支**：发现 v0.1.69 实际从 `feat/local-test-gui` 打包，与 `main` 在 2026-09-24 后分叉。以 v0.1.69 为基线移植以上全部工作；`start_execution`、单品启动（`ReadOnlyRunner.register_launch_extension`）、AI 设置绑定改为显式扩展点。在 69 上额外修复：更新前只关 9222 Edge（源 9333、账号端口未关）；单品真实执行绕过 Product Photos 门；`ci.yml` 合并后重复的 job 键导致整份工作流被 GitHub 拒绝；官方 Qwen 的 Base URL 只读，业务空间 Key（`sk-ws-…`）无法使用。69 自带 29 个失败测试，现全量 1623 通过 | 已推送 |
+
 仍待处理的方法替换（28 处）：`editor.add_row` / `set_locked`（批量链接编辑器，6 处）、`start_execution` / `_finished`（各 2 处）、`window._start_mode`（3 处）及单品执行入口若干。另有 `app/batch_step3_prepare` 对顶层工作流脚本的延迟导入。
 
 新发现（Windows CI 实测）：`gui/native_window_shell.py` 用 Win32 `SetParent` 把 QWidget 层嵌入 Qt Quick 窗口，嵌入失败时直接抛异常，进程随后以 0xC0000005 退出，没有降级路径。真实桌面通常能嵌入成功，但远程桌面/特殊显卡环境下的失败会表现为"启动即崩溃"。列入阶段 4：嵌入失败时回退到不嵌入的兼容显示，并登记为降级组件。
