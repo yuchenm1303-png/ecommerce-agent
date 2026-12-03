@@ -107,7 +107,7 @@ jobs:
           python -m pytest -q `
             tests/test_gui_startup_smoke.py `
             tests/test_external_process_cwd.py `
-            tests/test_owned_browser_shutdown.py `
+            tests/test_updater_browser_shutdown_contract.py `
             tests/test_atomic_io.py `
             tests/test_runtime_logging.py `
             tests/test_startup_report.py `
