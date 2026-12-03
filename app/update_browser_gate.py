@@ -359,10 +359,63 @@ def close_managed_browser(
     return BrowserCloseResult(True, pid=pid)
 
 
+SOURCE_CDP_PORT = 9333
+
+
+def _read_json_rows(path: Path) -> list[dict[str, object]]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = payload.get("accounts") if isinstance(payload, dict) else None
+    return [row for row in rows or [] if isinstance(row, dict)]
+
+
+def owned_cdp_ports(runtime_root: str | Path | None = None) -> list[int]:
+    """Every localhost CDP port on which Listing Studio may run its own Edge.
+
+    Sources: the historical 9222, the Source Edge port, the derived default
+    Makro port for this data root, and every port persisted per Makro account.
+    Each Makro account runs its own Edge on a derived port (not 9222), so an
+    update hook that only closed 9222 left those trees holding install files.
+    """
+
+    ports: list[int] = [DEFAULT_CDP_PORT, SOURCE_CDP_PORT]
+    try:
+        if runtime_root is None:
+            from app.runtime_paths import runtime_root as _runtime_root
+
+            root = Path(_runtime_root())
+        else:
+            root = Path(runtime_root)
+    except Exception:
+        return ports
+    try:
+        from app.browser_instance import managed_makro_cdp_port
+
+        ports.append(int(managed_makro_cdp_port(root)))
+    except Exception:
+        pass
+    try:
+        state_files = sorted((root / "channel_accounts").glob("*.json"))
+    except OSError:
+        state_files = []
+    for path in state_files:
+        for row in _read_json_rows(path):
+            try:
+                port = int(row.get("cdp_port") or 0)
+            except (TypeError, ValueError):
+                continue
+            if 1 <= port <= 65535:
+                ports.append(port)
+    return list(dict.fromkeys(ports))
+
+
 def prepare_for_velopack_transition(
     *,
     port: int = DEFAULT_CDP_PORT,
     log_path: str | Path | None = None,
+    ports: list[int] | None = None,
 ) -> BrowserCloseResult:
     """Fast, headless cleanup for Velopack install/update/uninstall hooks.
 
@@ -372,14 +425,29 @@ def prepare_for_velopack_transition(
     replaced while keeping the hook well inside Velopack's fast lifecycle budget.
     """
 
-    return close_managed_browser(
-        port=port,
-        deadline_s=_VELOPACK_HOOK_CLOSE_DEADLINE_S,
-        graceful_deadline_s=_VELOPACK_HOOK_GRACEFUL_DEADLINE_S,
-        command_timeout_s=_VELOPACK_HOOK_COMMAND_TIMEOUT_S,
-        cdp_timeout_s=_VELOPACK_HOOK_CDP_TIMEOUT_S,
-        log_path=log_path,
-    )
+    ports = [int(port), *owned_cdp_ports()] if ports is None else [int(p) for p in ports]
+    failures: list[BrowserCloseResult] = []
+    closed: BrowserCloseResult | None = None
+    for candidate in dict.fromkeys(ports):
+        result = close_managed_browser(
+            port=candidate,
+            deadline_s=_VELOPACK_HOOK_CLOSE_DEADLINE_S,
+            graceful_deadline_s=_VELOPACK_HOOK_GRACEFUL_DEADLINE_S,
+            command_timeout_s=_VELOPACK_HOOK_COMMAND_TIMEOUT_S,
+            cdp_timeout_s=_VELOPACK_HOOK_CDP_TIMEOUT_S,
+            log_path=log_path,
+        )
+        if not result.ok:
+            failures.append(result)
+        elif result.pid:
+            closed = result
+    if failures:
+        return BrowserCloseResult(
+            False,
+            "; ".join(item.detail for item in failures if item.detail),
+            failures[0].pid,
+        )
+    return closed or BrowserCloseResult(True)
 
 
 __all__ = [
@@ -387,6 +455,7 @@ __all__ = [
     "DEFAULT_CDP_PORT",
     "OWNED_BROWSER_IMAGE",
     "close_managed_browser",
+    "owned_cdp_ports",
     "listener_pid",
     "prepare_for_velopack_transition",
 ]

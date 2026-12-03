@@ -242,19 +242,23 @@ def test_velopack_transition_uses_bounded_headless_browser_cleanup(
         return gate.BrowserCloseResult(True, pid=4242)
 
     monkeypatch.setattr(gate, "close_managed_browser", _close)
+    # Per-account Makro Edge runs on derived ports, not 9222: every owned port
+    # must be released before Velopack replaces files.
+    monkeypatch.setattr(gate, "owned_cdp_ports", lambda: [9222, 9333, 17001])
     log_path = tmp_path / "velopack-transition.log"
     result = gate.prepare_for_velopack_transition(port=9222, log_path=log_path)
 
     assert result.ok is True
     assert calls == [
         {
-            "port": 9222,
+            "port": port,
             "deadline_s": gate._VELOPACK_HOOK_CLOSE_DEADLINE_S,
             "graceful_deadline_s": gate._VELOPACK_HOOK_GRACEFUL_DEADLINE_S,
             "command_timeout_s": gate._VELOPACK_HOOK_COMMAND_TIMEOUT_S,
             "cdp_timeout_s": gate._VELOPACK_HOOK_CDP_TIMEOUT_S,
             "log_path": log_path,
         }
+        for port in (9222, 9333, 17001)
     ]
     assert gate._VELOPACK_HOOK_COMMAND_TIMEOUT_S <= 1.0
     assert gate._VELOPACK_HOOK_CDP_TIMEOUT_S <= 1.0
@@ -293,3 +297,35 @@ def test_managed_edge_is_spawned_with_clean_external_runtime() -> None:
     assert 'env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"' in source
     assert "SetDllDirectoryW(None)" in source
     assert "env=env" in source
+
+
+def test_velopack_transition_reports_any_port_that_could_not_be_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _close(*, port, **_kwargs):
+        if port == 17001:
+            return gate.BrowserCloseResult(False, "pid 77 still listening", 77)
+        return gate.BrowserCloseResult(True)
+
+    monkeypatch.setattr(gate, "close_managed_browser", _close)
+    result = gate.prepare_for_velopack_transition(ports=[9222, 17001, 9333])
+    assert result.ok is False
+    assert "pid 77" in result.detail
+
+
+def test_owned_cdp_ports_include_every_persisted_account_port(tmp_path: Path) -> None:
+    import json
+
+    state = tmp_path / "channel_accounts"
+    state.mkdir()
+    (state / "scope-a.json").write_text(
+        json.dumps({"accounts": [{"cdp_port": 17001}, {"cdp_port": 23456}, {"cdp_port": "bad"}]}),
+        encoding="utf-8",
+    )
+    (state / "broken.json").write_text("{not json", encoding="utf-8")
+
+    ports = gate.owned_cdp_ports(tmp_path)
+
+    assert ports[:2] == [9222, 9333]
+    assert 17001 in ports and 23456 in ports
+    assert len(ports) == len(set(ports))
