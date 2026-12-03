@@ -237,28 +237,16 @@ class ListingOfferSupport(QObject):
         editor = getattr(self.batch, "_batch_url_editor", None)
         if editor is None:
             return
-        for row in list(editor.rows):
-            self._decorate_batch_row(row)
+        editor.register_row_decorator("listing_offer_intent", self._decorate_batch_row)
 
-        original_add_row = editor.add_row
-
-        def add_row(_editor: Any, *args: Any, **kwargs: Any):
-            row = original_add_row(*args, **kwargs)
-            self._decorate_batch_row(row)
-            return row
-
-        editor.add_row = MethodType(add_row, editor)
-        original_set_locked = editor.set_locked
-
-        def set_locked(_editor: Any, locked: bool) -> None:
-            original_set_locked(bool(locked))
+        def sync_offer_inputs(_editor: Any, locked: bool) -> None:
             for row in list(_editor.rows):
                 offer = getattr(row, "offer_input", None)
                 if isinstance(offer, QLineEdit):
                     offer.setReadOnly(bool(locked))
                     offer.setEnabled(bool(row.is_enabled()))
 
-        editor.set_locked = MethodType(set_locked, editor)
+        editor.register_lock_listener("listing_offer_intent", sync_offer_inputs)
 
     def _batch_intent_by_url(self) -> dict[str, str]:
         editor = getattr(self.batch, "_batch_url_editor", None)

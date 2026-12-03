@@ -379,17 +379,7 @@ class ListingPhotoOwnership:
 
     # --------------------------------------------------------------- Batch UI
     def _install_batch_surface(self) -> None:
-        for row in list(self.editor.rows):
-            self._decorate_batch_row(row)
-
-        original_add_row = self.editor.add_row
-
-        def add_row(_editor: Any, *args: Any, **kwargs: Any):
-            row = original_add_row(*args, **kwargs)
-            self._decorate_batch_row(row)
-            return row
-
-        self.editor.add_row = MethodType(add_row, self.editor)
+        self.editor.register_row_decorator("listing_photo_ownership", self._decorate_batch_row)
         self.controller.jobs_changed.connect(lambda _jobs: self._sync_batch_photo_buttons())
 
     def _decorate_batch_row(self, row: Any) -> None:

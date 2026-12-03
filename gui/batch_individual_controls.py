@@ -86,22 +86,13 @@ class BatchIndividualControls(QObject):
 
     # ------------------------------------------------------------ row controls
     def _install_row_hooks(self) -> None:
-        original_add_row = self.editor.add_row
-
-        def add_row(_editor: Any, *args: Any, **kwargs: Any):
-            row = original_add_row(*args, **kwargs)
-            self._decorate_row(row)
-            return row
-
-        self.editor.add_row = MethodType(add_row, self.editor)
-
-        original_set_locked = self.editor.set_locked
-
-        def set_locked(_editor: Any, locked: bool) -> None:
-            original_set_locked(bool(locked))
-            self._refresh_rows()
-
-        self.editor.set_locked = MethodType(set_locked, self.editor)
+        # Existing rows are decorated by __init__ after all hooks are installed.
+        self.editor.register_row_decorator(
+            "batch_individual_controls", self._decorate_row, apply_existing=False
+        )
+        self.editor.register_lock_listener(
+            "batch_individual_controls", lambda _editor, _locked: self._refresh_rows()
+        )
 
     def _decorate_row(self, row: Any) -> None:
         if id(row) in self._rows:
