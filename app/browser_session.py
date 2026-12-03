@@ -203,6 +203,65 @@ def build_edge_command(
     ]
 
 
+# Browser page translation rewrites the DOM text that automation reads (Makro
+# step labels) and that capture records (supplier evidence). The HTML
+# ``translate="no"`` attribute and ``notranslate`` class are honoured by the
+# translators built into Edge and Chrome, independent of user settings.
+_NO_TRANSLATE_APPLY = (
+    "(() => { const apply = () => { const root = document.documentElement;"
+    " if (!root) return; root.setAttribute('translate', 'no');"
+    " root.classList.add('notranslate'); };"
+    " try { apply(); document.addEventListener('readystatechange', apply); } catch (e) {} })();"
+)
+
+
+def disable_page_translation(context: BrowserContext) -> None:
+    """Keep every current and future page of ``context`` untranslated."""
+
+    try:
+        context.add_init_script(script=_NO_TRANSLATE_APPLY)
+    except Exception:
+        pass
+    for page in list(getattr(context, "pages", []) or []):
+        try:
+            if not page.is_closed():
+                page.evaluate(_NO_TRANSLATE_APPLY)
+        except Exception:
+            continue
+
+
+def disable_translate_preference(profile_dir: Path) -> bool:
+    """Turn off "offer to translate" in Listing Studio's own Edge profile.
+
+    Only the dedicated automation profile is touched, never the user's normal
+    Edge. Must run while that profile's Edge is not running (i.e. right before
+    launching it). An unreadable Preferences file is left untouched.
+    """
+
+    path = Path(profile_dir) / "Default" / "Preferences"
+    try:
+        if path.is_file():
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                return False
+        else:
+            payload = {}
+        translate = payload.get("translate")
+        if not isinstance(translate, dict):
+            translate = {}
+        if translate.get("enabled") is False:
+            return True
+        translate["enabled"] = False
+        payload["translate"] = translate
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        temp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, path)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def launch_detached_edge(
     *,
     profile_dir: Path,
@@ -214,6 +273,7 @@ def launch_detached_edge(
 
     profile_dir = profile_dir.resolve()
     profile_dir.mkdir(parents=True, exist_ok=True)
+    disable_translate_preference(profile_dir)
     executable = find_edge_executable()
     command = build_edge_command(
         executable=executable,
@@ -734,6 +794,7 @@ class EdgeHarness:
             raise RuntimeError("已连接 Edge，但没有可用 browser context。")
         self.browser = browser
         self.context = contexts[0]
+        disable_page_translation(self.context)
         self._watch_visual_context(self.context)
         self.page = select_listing_page(self.context)
         self._watch_visual_page(self.page)

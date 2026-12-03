@@ -15,6 +15,7 @@ from playwright.sync_api import Error as PlaywrightError, sync_playwright
 from .browser_session import (
     _connect_browser_resilient,
     acquire_cdp_session_lease,
+    disable_page_translation,
     is_cdp_ready,
     launch_detached_edge,
 )
@@ -269,6 +270,8 @@ def _connect_source_edge(playwright, *, profile_dir: Path, port: int, start_url:
         if not contexts:
             raise RuntimeError("已连接 source Edge，但没有 browser context。")
         context = contexts[0]
+        # Capture must record the supplier page exactly as published.
+        disable_page_translation(context)
         pages = list(context.pages)
         page = pages[-1] if pages else context.new_page()
         arm_browser_visual_hud(
