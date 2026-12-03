@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from .batch_model import BatchJob, normalize_batch_concurrency
-from .listing_offer_support import _clean_intent, _write_intent_sidecar
+from .listing_offer_support import record_job_intent
 from .readonly_runner import RunnerConfig
 from .error_dialog import show_error
 
@@ -507,13 +507,11 @@ class BatchIndividualControls(QObject):
     def _bind_job_context(self, row: Any, job: Any) -> None:
         job_id = str(job.job_id)
         offer = getattr(row, "offer_input", None)
-        intent = _clean_intent(offer.text() if isinstance(offer, QLineEdit) else "")
-        intents = getattr(self.controller, "_listing_offer_intent_by_job_id", None)
-        if not isinstance(intents, dict):
-            intents = {}
-            self.controller._listing_offer_intent_by_job_id = intents
-        intents[job_id] = intent
-        _write_intent_sidecar(Path(job.run_dir).parent, intent)
+        record_job_intent(
+            self.controller,
+            job,
+            offer.text() if isinstance(offer, QLineEdit) else "",
+        )
 
         files_ui = getattr(self.window, "_batch_product_files_ui", None)
         files: tuple[Path, ...] = ()

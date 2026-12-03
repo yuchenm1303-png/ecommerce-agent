@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QComboBox, QLineEdit, QMessageBox
 from .batch_lifecycle import install_batch_lifecycle
 from .readonly_runner import RunnerConfig
 from .error_dialog import show_error
+from .listing_offer_support import _write_intent_sidecar, record_job_intent
 
 
 _INTENT_SIDECAR = "listing-intent.json"
@@ -32,21 +33,8 @@ def _sidecar_intent(run_dir: Path) -> str:
 
 
 def _write_sidecar(run_dir: Path, intent: str) -> None:
-    path = run_dir.resolve() / _INTENT_SIDECAR
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(
-            {
-                "listing_intent": _clean(intent),
-                "kind": "listing_offer_scope",
-                "source": "user",
-                "note": "Per-listing sold variant/bundle scope; not the Makro seller SKU identifier.",
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+    # One sidecar format/writer for Single and Batch.
+    _write_intent_sidecar(run_dir, intent)
 
 
 def _validate_url(value: str) -> str:
@@ -123,13 +111,12 @@ class ListingOfferHardening:
             pending = list(getattr(_controller, "_listing_offer_pending_intents", []))
             batch = original_controller_start(urls, config, **kwargs)
             if len(pending) == len(batch.jobs):
-                owned = {
-                    str(job.job_id): _clean(pending[index])
-                    for index, job in enumerate(batch.jobs)
-                }
-                _controller._listing_offer_intent_by_job_id = owned
-                for job in batch.jobs:
-                    _write_sidecar(Path(job.run_dir).parent, owned.get(str(job.job_id), ""))
+                # A new batch owns a fresh per-job map; each row's intent is
+                # persisted on its own job (no URL-keyed collisions).
+                _controller._listing_offer_intent_by_job_id = {}
+                for index, job in enumerate(batch.jobs):
+                    record_job_intent(_controller, job, pending[index])
+                _controller._persist_emit(immediate=True)
             return batch
 
         self.controller.start_prepare = MethodType(controller_start, self.controller)

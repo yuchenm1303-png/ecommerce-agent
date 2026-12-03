@@ -53,6 +53,8 @@ def test_single_offer_edit_invalidates_prepared_real_execution() -> None:
 def test_hardening_keeps_offer_scope_separate_from_seller_sku() -> None:
     source = _source("gui/listing_offer_hardening.py")
 
-    assert "not the Makro seller SKU identifier" in source
+    # The sidecar (with its "not the seller SKU" note) has one shared writer.
+    assert "_write_intent_sidecar(run_dir, intent)" in source
+    assert "not the Makro seller SKU identifier" in _source("gui/listing_offer_support.py")
     assert "makro_execute_listing.py" not in source
     assert "Send to QC" not in source

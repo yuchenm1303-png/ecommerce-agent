@@ -1,0 +1,58 @@
+"""Per-row listing offer intent must survive a GUI restart.
+
+Field scenario: the same supplier URL is listed twice with different sold
+variants (row 1 "Black", row 2 "White"). The URL-keyed layer stored "White" on
+both jobs; the per-row value lived only in an in-memory map, so after a restart
+the "Black" job would have run with "White".
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from gui.batch_model import BatchJob, BatchRun  # noqa: E402
+from gui.listing_offer_support import ListingOfferSupport, record_job_intent  # noqa: E402
+
+URL = "https://detail.1688.com/offer/850845635717.html"
+
+
+def _job(tmp_path: Path, job_id: str) -> BatchJob:
+    run_dir = tmp_path / "jobs" / job_id / "workflow"
+    run_dir.mkdir(parents=True)
+    return BatchJob(job_id=job_id, product_url=URL, run_dir=str(run_dir))
+
+
+def test_record_job_intent_persists_on_job_sidecar_and_map(tmp_path: Path) -> None:
+    controller = SimpleNamespace()
+    job = _job(tmp_path, "JOB-001")
+
+    value = record_job_intent(controller, job, "  Black   purifier + 2 oils ")
+
+    assert value == "Black purifier + 2 oils"
+    assert job.listing_intent == value
+    assert controller._listing_offer_intent_by_job_id == {"JOB-001": value}
+    sidecar = json.loads((Path(job.run_dir).parent / "listing-intent.json").read_text(encoding="utf-8"))
+    assert sidecar["listing_intent"] == value
+
+
+def test_duplicate_url_rows_keep_their_own_intent_after_restart(tmp_path: Path) -> None:
+    controller = SimpleNamespace()
+    black, white = _job(tmp_path, "JOB-001"), _job(tmp_path, "JOB-002")
+    # The URL-keyed layer ran first and gave both jobs the last row's value.
+    black.listing_intent = white.listing_intent = "White"
+
+    record_job_intent(controller, black, "Black")
+    record_job_intent(controller, white, "White")
+
+    # Persist and reload the batch: the in-memory per-job map is gone.
+    batch = BatchRun(batch_id="B1", root_dir=str(tmp_path), jobs=[black, white])
+    restored = BatchRun.from_dict(json.loads(json.dumps(batch.as_dict())))
+
+    resolved = [ListingOfferSupport._job_intent(job) for job in restored.jobs]
+    assert resolved == ["Black", "White"]
