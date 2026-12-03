@@ -170,14 +170,22 @@ def scan_sections(
                 stats["sections_expanded_by_scan"] += 1
                 expanded = True
 
+            # An image gallery card (Product Photos) has thumbnails but no form
+            # fields; waiting the full render window for fields only adds 10s
+            # and a spurious failure to every schema scan.
+            is_gallery = int(section.get("image_count") or 0) > 0
             ready_section = _wait_for_section_fields(
-                page, title, wait_ms=wait_ms, timeout_s=10.0
+                page, title, wait_ms=wait_ms, timeout_s=1.0 if is_gallery else 10.0
             )
             current_section = ready_section or find_section(page, title) or current_section
             section_path = str(current_section.get("path") or "")
             if not section_path:
                 raise RuntimeError("expanded section lost its stable DOM path")
-            if ready_section is None and bool(current_section.get("has_fields")) is False:
+            if (
+                ready_section is None
+                and bool(current_section.get("has_fields")) is False
+                and not is_gallery
+            ):
                 raise RuntimeError("section fields did not become ready within the render window")
 
             controls = scan_section_fields(
