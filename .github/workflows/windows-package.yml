@@ -12,6 +12,10 @@ on:
       - "app/runtime_paths.py"
       - "app/velopack_runtime.py"
       - "app/update_browser_gate.py"
+      - "app/runtime_logging.py"
+      - "app/startup_report.py"
+      - "app/crash_diagnostics.py"
+      - "app/atomic_io.py"
       - "app/browser_session.py"
       - "app/cdp_transport_lane.py"
       - "gui/app_access.py"
@@ -90,6 +94,24 @@ jobs:
             tests/test_cdp_transport_lane.py `
             tests/test_execute_owned_worker.py
 
+      - name: Windows runtime regressions (real Windows, source mode)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          # Fresh-profile GUI startup, Edge cwd, owned-browser shutdown,
+          # file-lock retry and logging behave differently on real Windows.
+          python -m pytest -q `
+            tests/test_gui_startup_smoke.py `
+            tests/test_external_process_cwd.py `
+            tests/test_owned_browser_shutdown.py `
+            tests/test_atomic_io.py `
+            tests/test_runtime_logging.py `
+            tests/test_startup_report.py `
+            tests/test_diagnostic_bundle.py `
+            tests/test_error_catalog.py `
+            tests/test_page_translation_guard.py
+
       - name: Resolve routine package version
         shell: pwsh
         env:
@@ -162,7 +184,59 @@ jobs:
           & $worker makro_execute_owned.py --help
           if ($LASTEXITCODE -ne 0) { throw "Installed owned-execute worker dispatch failed: $LASTEXITCODE" }
 
+          # --- Installed GUI boots without a console -----------------------------
+          # The windowed build starts with no stdout/stderr; it must still write
+          # its session log and must not crash before the sign-in gate.
+          $bootData = Join-Path $env:RUNNER_TEMP "listing-studio-boot-data"
+          if (Test-Path $bootData) { Remove-Item $bootData -Recurse -Force }
+          $env:ECOMMERCE_AGENT_DATA_DIR = $bootData
+          $env:ECOMMERCE_AGENT_DISABLE_UPDATE_CHECK = "1"
+          $guiProcess = Start-Process -FilePath $gui -PassThru
+          Start-Sleep -Seconds 25
+          Remove-Item Env:ECOMMERCE_AGENT_DATA_DIR
+          Remove-Item Env:ECOMMERCE_AGENT_DISABLE_UPDATE_CHECK
+          $sessionLogs = @(Get-ChildItem (Join-Path $bootData "logs\app") -Filter "gui-*.log" -File -ErrorAction SilentlyContinue)
+          if ($sessionLogs.Count -lt 1) { throw "Installed GUI wrote no session log under $bootData\logs\app" }
+          $sessionText = Get-Content $sessionLogs[0].FullName -Raw
+          Write-Host "---- installed GUI session log ----"; Write-Host $sessionText
+          if ($guiProcess.HasExited) { throw "Installed GUI exited during startup with code $($guiProcess.ExitCode)" }
+          if ($sessionText -notmatch "session log opened") { throw "Installed GUI session log is incomplete" }
+          if ($sessionText -match "CRITICAL crash") { throw "Installed GUI hit an unhandled exception during startup" }
+          Stop-Process -Id $guiProcess.Id -Force
+          Wait-Process -Id $guiProcess.Id -Timeout 15 -ErrorAction SilentlyContinue
+
+          # --- A running Listing Studio Edge must not lock the install folder ----
+          # Reproduce the field failure ("拒绝访问 (os error 5)"): an Edge started
+          # by an older build on the account's derived CDP port, with the
+          # versioned install folder as its working directory. The Velopack
+          # uninstall hook must close it so the folder can be removed.
+          $edgeExe = @(
+            "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+            "${env:ProgramFiles}\Microsoft\Edge\Application\msedge.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $edgeExe) { throw "Microsoft Edge is not installed on the runner" }
+          $dataRoot = Join-Path $env:LOCALAPPDATA "EcommerceAgent"
+          $edgePort = [int](python -c "import sys; from pathlib import Path; from app.browser_instance import managed_makro_cdp_port; print(managed_makro_cdp_port(Path(sys.argv[1])))" $dataRoot)
+          $edgeProfile = Join-Path $env:RUNNER_TEMP "listing-studio-edge-profile"
+          $edgeProcess = Start-Process -FilePath $edgeExe -WorkingDirectory (Join-Path $installDir "current") -PassThru -ArgumentList @(
+            "--remote-debugging-port=$edgePort", "--remote-debugging-address=127.0.0.1",
+            "--user-data-dir=$edgeProfile", "--no-first-run", "--headless=new", "about:blank"
+          )
+          $listenDeadline = (Get-Date).AddSeconds(30)
+          while (-not (Get-NetTCPConnection -LocalPort $edgePort -State Listen -ErrorAction SilentlyContinue) -and (Get-Date) -lt $listenDeadline) {
+            Start-Sleep -Milliseconds 250
+          }
+          if (-not (Get-NetTCPConnection -LocalPort $edgePort -State Listen -ErrorAction SilentlyContinue)) {
+            throw "Test Edge did not start listening on CDP port $edgePort"
+          }
+          Write-Host "Test Edge pid=$($edgeProcess.Id) listening on derived CDP port $edgePort with install-folder cwd"
+
           $uninstall = Start-Process -FilePath $update -ArgumentList @("--silent", "uninstall") -Wait -PassThru
+          $transitionLog = Join-Path $env:TEMP "listing-studio-velopack-transition.log"
+          if (Test-Path $transitionLog) { Write-Host "---- velopack transition log ----"; Get-Content $transitionLog | Write-Host }
+          if (Get-NetTCPConnection -LocalPort $edgePort -State Listen -ErrorAction SilentlyContinue) {
+            throw "Velopack uninstall hook left the Listing Studio Edge running on CDP port $edgePort"
+          }
           if ($uninstall.ExitCode -ne 0) { throw "Velopack uninstall failed: $($uninstall.ExitCode)" }
           $deadline = (Get-Date).AddSeconds(15)
           while ((Test-Path $installDir) -and (Get-Date) -lt $deadline) {
