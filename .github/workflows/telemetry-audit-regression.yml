@@ -8,7 +8,7 @@ on:
       - "tests/test_monitor_task_start_failures.py"
       - "tests/test_task_monitor_audit_reliability.py"
   push:
-    branches: ["feat/local-test-gui", "fix/telemetry-audit-reliability-20261010"]
+    branches: ["main", "feat/local-test-gui", "fix/telemetry-audit-reliability-20261010"]
     paths:
       - "gui/**"
       - "supabase/functions/portal-telemetry/**"

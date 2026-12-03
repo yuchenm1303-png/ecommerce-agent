@@ -6,7 +6,7 @@ on:
       source_ref:
         description: "Source branch/tag/commit to publish"
         required: true
-        default: "feat/local-test-gui"
+        default: "main"
         type: string
       version:
         description: "Stable version override (x.y.z) or auto"
