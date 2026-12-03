@@ -118,7 +118,7 @@ def test_business_idle_and_browser_quiesce_remain_application_policy() -> None:
     assert 'hasattr(manager, "is_busy")' in UPDATER
     assert "begin_update_quiesce" in UPDATER
     assert "wait_for_update_quiesce" in UPDATER
-    assert "close_managed_browser" in UPDATER
+    assert "close_owned_browsers(" in UPDATER
     assert "shutdown_owned_qprocesses" in UPDATER
     assert UPDATER.rindex("shutdown_owned_qprocesses") < UPDATER.rindex("apply_updates_and_restart")
     assert "_update_quiesced" in BROWSER_MANAGER

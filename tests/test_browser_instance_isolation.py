@@ -54,4 +54,5 @@ def test_gui_browser_owner_and_updater_use_instance_port() -> None:
     assert "batch_port.setValue(int(port))" in browser_owner
 
     assert "DEFAULT_CDP_PORT" not in updater
-    assert "port=browser_port" in updater
+    # The instance's own port is always part of the set closed before update.
+    assert "ports.append(browser_port)" in updater

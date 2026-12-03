@@ -15,7 +15,7 @@ from typing import Any, Callable
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton, QWidget
 
-from app.update_browser_gate import close_managed_browser
+from app.update_browser_gate import close_owned_browsers, owned_cdp_ports
 from app.velopack_runtime import (
     check_update_route,
     create_update_manager,
@@ -547,8 +547,14 @@ class ApplicationUpdater(QObject):
 
                 if browser_manager is not None:
                     self._update_stage.emit("正在关闭 Makro Browser，释放更新文件…", True)
-                    closed = close_managed_browser(
-                        port=browser_port,
+                    # Close every Listing Studio Edge (all Makro accounts and the
+                    # Source Edge), not only the selected account's browser: any
+                    # of them can keep the install folder busy.
+                    ports = owned_cdp_ports()
+                    if browser_port and browser_port not in ports:
+                        ports.append(browser_port)
+                    closed = close_owned_browsers(
+                        ports=ports,
                         progress=lambda text: self._update_stage.emit(str(text), True),
                     )
                     if not closed.ok:

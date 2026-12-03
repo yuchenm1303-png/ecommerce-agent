@@ -54,7 +54,7 @@ def test_browser_gate_fails_closed_for_unexpected_port_owner(monkeypatch: pytest
     assert commands == []
 
 
-def test_velopack_transition_uses_bounded_headless_browser_cleanup(
+def test_velopack_transition_closes_every_owned_browser_within_hook_budget(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -64,13 +64,14 @@ def test_velopack_transition_uses_bounded_headless_browser_cleanup(
         calls.append(dict(kwargs))
         return gate.BrowserCloseResult(True, pid=4242)
 
-    monkeypatch.setattr(gate, "close_managed_browser", _close)
+    monkeypatch.setattr(gate, "close_owned_browsers", _close)
+    monkeypatch.setattr(gate, "owned_cdp_ports", lambda runtime_root=None: [9222, 9333, 17321])
     log_path = tmp_path / "velopack-transition.log"
-    result = gate.prepare_for_velopack_transition(port=9222, log_path=log_path)
+    result = gate.prepare_for_velopack_transition(log_path=log_path)
     assert result.ok is True
     assert calls == [
         {
-            "port": 9222,
+            "ports": [9222, 9333, 17321],
             "deadline_s": gate._VELOPACK_HOOK_CLOSE_DEADLINE_S,
             "command_timeout_s": gate._VELOPACK_HOOK_COMMAND_TIMEOUT_S,
             "log_path": log_path,
@@ -95,10 +96,11 @@ def test_velopack_update_quiesces_business_browser_before_framework_handoff() ->
     assert "begin_update_quiesce" in updater
     assert "wait_for_update_quiesce" in updater
     assert "resume_after_update_failure" in updater
-    assert "close_managed_browser" in updater
+    assert "close_owned_browsers(" in updater
+    assert "owned_cdp_ports()" in updater
     assert "shutdown_owned_qprocesses" in updater
     assert "apply_updates_and_restart" in updater
-    assert updater.index("close_managed_browser") < updater.rindex("shutdown_owned_qprocesses")
+    assert updater.index("close_owned_browsers(") < updater.rindex("shutdown_owned_qprocesses")
     assert updater.rindex("shutdown_owned_qprocesses") < updater.rindex("apply_updates_and_restart")
     assert "self._update_quiesced = True" in manager
     assert "self._poll_timer.stop()" in manager
