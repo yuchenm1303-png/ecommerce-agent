@@ -732,5 +732,30 @@ def main() -> int:
         return 0
 
 
+
+# Makro Product Photos is mandatory for a persistable listing. Install the gate
+# on this module itself so every entrypoint (Single real execution runs this
+# script directly, Batch runs it through makro_execute_owned) classifies a
+# zero-photo draft identically. The installer is idempotent.
+from app.makro.photo_acceptance import install_executor_photo_guards as _install_photo_guards  # noqa: E402
+
+
+
+class _ModuleGlobals:
+    """Attribute view over this module's globals (also valid under runpy)."""
+
+    def __getattr__(self, name: str) -> Any:
+        try:
+            return globals()[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        globals()[name] = value
+
+
+_install_photo_guards(_ModuleGlobals())
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
