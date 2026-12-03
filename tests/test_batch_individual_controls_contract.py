@@ -39,7 +39,7 @@ def test_running_job_must_finish_stop_before_delete() -> None:
 def test_individual_start_keeps_job_owned_intent_files_and_photos() -> None:
     assert "_listing_offer_intent_by_job_id" in CONTROLS
     assert "_supplemental_product_files_by_job_id" in CONTROLS
-    assert "_write_intent_sidecar" in CONTROLS
+    assert "record_job_intent(" in CONTROLS
     assert 'getattr(self.window, "_listing_photo_ownership"' in CONTROLS
     assert "set_images(job, files)" in CONTROLS
 

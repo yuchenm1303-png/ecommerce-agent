@@ -57,6 +57,28 @@ def _write_intent_sidecar(root: Path, intent: str) -> None:
     write_json_atomic(target, payload)
 
 
+def record_job_intent(controller: Any, job: Any, intent: object) -> str:
+    """Single place that assigns one listing offer intent to one batch job.
+
+    The intent is stored on the persisted ``job.listing_intent`` (survives a GUI
+    restart), in the job's sidecar file (read by the worker) and in the
+    controller's per-job map. Previously the per-row value lived only in the
+    in-memory map while ``job.listing_intent`` held a URL-keyed value, so after a
+    restart a duplicated supplier URL (e.g. Black vs White rows) could run with
+    the other row's intent.
+    """
+
+    value = _clean_intent(intent)
+    job.listing_intent = value
+    owned = getattr(controller, "_listing_offer_intent_by_job_id", None)
+    if not isinstance(owned, dict):
+        owned = {}
+        controller._listing_offer_intent_by_job_id = owned
+    owned[str(job.job_id)] = value
+    _write_intent_sidecar(Path(job.run_dir).parent, value)
+    return value
+
+
 def _with_process_intent(intent: str, callback: Any) -> Any:
     """Run a synchronous process-spawn callback with one process-local intent.
 
