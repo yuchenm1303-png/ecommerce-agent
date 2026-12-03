@@ -14,6 +14,7 @@ from .native_background import (
     _blur_wallpaper,
     _decode_wallpaper,
 )
+from app.atomic_io import write_bytes_atomic
 
 
 _CACHE_VERSION = "materialized-jpeg-v1"
@@ -67,15 +68,7 @@ def _jpeg_file_is_ready(path: Path) -> bool:
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temp.write_bytes(data)
-        os.replace(temp, path)
-    finally:
-        try:
-            temp.unlink(missing_ok=True)
-        except OSError:
-            pass
+    write_bytes_atomic(path, data)
 
 
 def _atomic_save_jpeg(path: Path, image: QImage) -> None:

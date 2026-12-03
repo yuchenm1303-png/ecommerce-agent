@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 import time
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from app.atomic_io import write_json_atomic
 
 
 _OUTBOX_VERSION = 1
@@ -132,20 +131,7 @@ class DurableCommerceOutbox:
 
     @staticmethod
     def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix(path.suffix + f".{uuid.uuid4().hex}.tmp")
-        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        try:
-            with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-                handle.write(encoded)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary, path)
-        finally:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
+        write_json_atomic(path, payload, compact=True, durable=True)
 
 
 __all__ = ["DurableCommerceOutbox", "QueuedCommerceRequest"]

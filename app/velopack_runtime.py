@@ -15,6 +15,7 @@ from typing import Any, Callable
 import velopack
 
 from app.chunked_update_transport import ChunkMirrorUnavailable, materialize_chunked_velopack_source
+from app.atomic_io import write_json_atomic
 
 GITHUB_REPOSITORY_URL = "https://github.com/yuchenm1303-png/ecommerce-agent"
 PORTAL_RELEASE_URL = "https://nfzkphjbelyltrzgkdwt.supabase.co/functions/v1/portal-release"
@@ -343,19 +344,7 @@ def _update_worker_command() -> list[str]:
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temp.write_text(
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-        os.replace(temp, path)
-    finally:
-        try:
-            temp.unlink(missing_ok=True)
-        except OSError:
-            pass
+    write_json_atomic(path, payload, compact=True)
 
 
 def _write_update_check_result(result_path: Path, payload: dict[str, Any]) -> None:

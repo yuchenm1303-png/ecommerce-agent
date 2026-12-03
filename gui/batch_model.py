@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from app.supplier_url_identity import supplier_request_identity
+from app.atomic_io import write_json_atomic
 
 
 BATCH_WORKER_MIN = 1
@@ -214,9 +214,9 @@ def save_batch_run(batch: BatchRun) -> Path:
     root = Path(batch.root_dir)
     root.mkdir(parents=True, exist_ok=True)
     target = root / "batch.json"
-    temp = root / ".batch.json.tmp"
-    temp.write_text(json.dumps(batch.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(temp, target)
+    # Several lanes/threads save the same batch; unique temp names and a
+    # Windows lock retry live in the shared helper.
+    write_json_atomic(target, batch.as_dict())
     return target
 
 

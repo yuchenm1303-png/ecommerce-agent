@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import json
-import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from .atomic_io import write_json_atomic
 
 
 TASK_CONTROL_FILENAME = "task-control.json"
@@ -40,12 +40,9 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def _write(path: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    path.parent.mkdir(parents=True, exist_ok=True)
     body = dict(payload)
     body["updated_at"] = _now()
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    temp.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    write_json_atomic(path, body)
     return body
 
 

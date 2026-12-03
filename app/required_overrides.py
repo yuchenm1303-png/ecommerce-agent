@@ -11,6 +11,7 @@ from .listing_content_policy import allow_required_fallback
 from .live_field_contract import execution_contract
 from .live_schema import load_live_schema, schema_field_signature
 from .resolution_types import RESOLVED, ResolvedAnswer
+from .atomic_io import write_json_atomic
 
 
 FALLBACK_TEXT_VALUE = "N/A"
@@ -286,7 +287,7 @@ def write_required_fallback_overrides(
         return {"path": "", "count": 0, "field_ids": []}
 
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps({"overrides": overrides}, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_json_atomic(target, {"overrides": overrides})
     return {
         "path": str(target),
         "count": len(overrides),

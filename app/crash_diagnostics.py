@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from app.runtime_paths import is_frozen, runtime_root
+from app.atomic_io import write_json_atomic
 
 _SCHEMA_VERSION = 1
 _ACTIVE_NAME = "active-session.json"
@@ -61,19 +62,7 @@ def _application_version() -> str:
 
 
 def _atomic_json(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    try:
-        temp.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True),
-            encoding="utf-8",
-        )
-        os.replace(temp, path)
-    finally:
-        try:
-            temp.unlink(missing_ok=True)
-        except OSError:
-            pass
+    write_json_atomic(path, payload, sort_keys=True)
 
 
 def _read_json(path: Path) -> dict[str, Any] | None:

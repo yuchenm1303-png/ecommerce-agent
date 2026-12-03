@@ -11,6 +11,7 @@ from .image_media import has_decodable_image_pixels
 from .product_identity import ProductIdentity, infer_product_identity
 from .providers.usage_telemetry import usage_request_context
 from .source_snapshot import SourceSnapshot, source_snapshot_from_json
+from .atomic_io import write_json_atomic
 
 
 LISTING_IMAGE_RANKING_VERSION = 9
@@ -186,10 +187,7 @@ def _read_json(path: Path) -> Any:
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.replace(path)
+    write_json_atomic(path, payload)
 
 
 def _sha256(path: Path) -> str:

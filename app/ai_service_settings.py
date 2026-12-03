@@ -10,6 +10,7 @@ from typing import Any
 
 from .providers.registry import ProviderConfig, ProviderConfigurationError, validate_provider_config
 from .runtime_paths import is_frozen
+from .atomic_io import write_text_atomic
 
 
 CONFIG_DIR_ENV = "ECOMMERCE_AGENT_CONFIG_DIR"
@@ -95,10 +96,7 @@ def _secret_path() -> Path:
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    temporary.replace(path)
+    write_text_atomic(path, text)
 
 
 def load_ai_service_settings() -> AIServiceSettings:
