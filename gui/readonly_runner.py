@@ -93,7 +93,39 @@ class ReadOnlyRunner(QObject):
     def is_running(self) -> bool:
         return self.process is not None and self.process.state() != QProcess.NotRunning
 
+    # -- launch extensions -------------------------------------------------
+    def register_launch_extension(self, name, *, configure=None, env=None, after_start=None) -> None:
+        """Register explicit launch hooks instead of rebinding ``start``.
+
+        ``configure(runner, config, mode) -> config|None`` and ``env(runner, config,
+        mode, env_dict)`` run in reverse registration order (outermost wrapper
+        first, as nested wrappers did); ``after_start(runner, config, mode)``
+        runs in registration order once the process started. ``env`` values are
+        injected into the child process only, never into ``os.environ``.
+        """
+
+        extensions = self.__dict__.setdefault("_launch_extensions", [])
+        if any(item[0] == name for item in extensions):
+            raise ValueError(f"launch extension already registered: {name}")
+        extensions.append((name, configure, env, after_start))
+
+    def launch_extension_names(self) -> list[str]:
+        return [item[0] for item in self.__dict__.get("_launch_extensions", [])]
+
     def start(self, config: RunnerConfig, *, mode: str = "full") -> None:
+        extensions = list(self.__dict__.get("_launch_extensions", []))
+        child_env: dict[str, str] = {}
+        for _name, configure, env_hook, _after in reversed(extensions):
+            if configure is not None:
+                config = configure(self, config, mode) or config
+            if env_hook is not None:
+                env_hook(self, config, mode, child_env)
+        self._start_core(config, mode=mode, env=child_env)
+        for _name, _configure, _env, after_start in extensions:
+            if after_start is not None:
+                after_start(self, config, mode)
+
+    def _start_core(self, config: RunnerConfig, *, mode: str = "full", env: dict[str, str] | None = None) -> None:
         if self.is_running:
             raise RuntimeError("Makro workflow 已在运行。")
         if mode not in _MODE_PHASES:
@@ -172,7 +204,7 @@ class ReadOnlyRunner(QObject):
             "Backend: normalized product input → current Step 1/2 → Resolver cold/hot → read-only Fill Plan."
         )
         self._emit_log("Safety: Step 3 writes=0 · Save=False · Send to QC=False.")
-        self._start_process(args)
+        self._start_process(args, env=env)
 
     def stop(self) -> None:
         process = self.process
@@ -215,7 +247,7 @@ class ReadOnlyRunner(QObject):
         if not (1 <= int(config.source_cdp_port) <= 65535):
             raise ValueError("Source CDP 端口无效。")
 
-    def _start_process(self, args: list[str]) -> None:
+    def _start_process(self, args: list[str], env: dict[str, str] | None = None) -> None:
         process = QProcess(self)
         self.process = process
         process.setWorkingDirectory(str(self.project_root))
@@ -225,6 +257,11 @@ class ReadOnlyRunner(QObject):
         environment.insert("PYTHONIOENCODING", "utf-8")
         assert self.config is not None
         apply_child_ai_environment(environment, self.config)
+        for key, value in (env or {}).items():
+            if value is None or value == "":
+                environment.remove(key)
+            else:
+                environment.insert(key, str(value))
         process.setProcessEnvironment(environment)
         process.readyReadStandardOutput.connect(self._read_output)
         process.finished.connect(self._process_finished)

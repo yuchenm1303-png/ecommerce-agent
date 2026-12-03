@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from types import MethodType
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -178,28 +177,27 @@ def install_single_ai_guidance(window: Any) -> None:
     _install_vertical_input_mode(window)
     window._single_ai_guidance_installed = True
 
-    original_start_mode = window._start_mode
-
-    def start_mode(_window: Any, mode: str) -> None:
-        guidance_value = _clean(_window.ai_guidance_input.text(), _GUIDANCE_LIMIT)
-        keyword_value = _clean(_window.model_name_keywords_input.text(), _MODEL_KEYWORDS_LIMIT)
-        requested_vertical = _requested_vertical_from_ui(_window)
-        _with_single_guidance(
-            guidance_value,
-            keyword_value,
-            lambda: original_start_mode(mode),
-            requested_vertical=requested_vertical,
+    def launch_values() -> tuple[str, str, str]:
+        return (
+            _clean(window.ai_guidance_input.text(), _GUIDANCE_LIMIT),
+            _clean(window.model_name_keywords_input.text(), _MODEL_KEYWORDS_LIMIT),
+            clean_requested_vertical(_requested_vertical_from_ui(window)),
         )
-        run_dir = getattr(_window.runner, "run_dir", None)
-        if isinstance(run_dir, Path) and run_dir.exists():
-            _write_sidecar(
-                run_dir,
-                guidance_value,
-                keyword_value,
-                requested_vertical,
-            )
 
-    window._start_mode = MethodType(start_mode, window)
+    def inject_guidance(_runner: Any, _config: Any, _mode: str, env: dict[str, str]) -> None:
+        guidance_value, keyword_value, vertical = launch_values()
+        env[LISTING_AI_GUIDANCE_ENV] = guidance_value
+        env[MODEL_NAME_KEYWORDS_ENV] = keyword_value
+        env[REQUESTED_VERTICAL_ENV] = vertical
+
+    def record_guidance(runner: Any, _config: Any, _mode: str) -> None:
+        run_dir = getattr(runner, "run_dir", None)
+        if isinstance(run_dir, Path) and run_dir.exists():
+            _write_sidecar(run_dir, *launch_values())
+
+    window.runner.register_launch_extension(
+        "single_ai_guidance", env=inject_guidance, after_start=record_guidance
+    )
 
 
 __all__ = ["install_single_ai_guidance"]

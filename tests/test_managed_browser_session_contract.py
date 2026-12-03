@@ -94,13 +94,13 @@ def test_single_start_click_contains_no_blocking_browser_io() -> None:
 
 
 def test_readonly_runner_starts_qprocess_without_duplicate_cdp_http_probe() -> None:
-    start = READONLY.split("    def start(self, config: RunnerConfig", 1)[1].split(
+    start = READONLY.split("    def _start_core(self, config: RunnerConfig", 1)[1].split(
         "    def stop", 1
     )[0]
     assert "_assert_makro_cdp_available" not in READONLY
     assert "urllib.request" not in READONLY
     assert "urlopen(" not in start
-    assert "self._start_process(args)" in start
+    assert "self._start_process(args, env=env)" in start
 
 
 def test_browser_poll_network_io_is_dispatched_to_worker_thread() -> None:
