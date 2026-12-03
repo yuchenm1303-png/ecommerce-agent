@@ -15,6 +15,7 @@ import pytest
 pytest.importorskip("PySide6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from app.listing_content_policy import LISTING_INTENT_ENV  # noqa: E402
 from gui.batch_runner import BatchController  # noqa: E402
 
 
@@ -111,6 +112,8 @@ def fake_exec(app):
             controller = workspace.controller
             print("PROBE" + json.dumps({
                 "extensions": controller.prepare_extension_names(),
+                "spawn_extensions": controller.spawn_extension_names(),
+                "spawn_rebound": "_spawn" in vars(controller),
                 "start_prepare_rebound": "start_prepare" in vars(controller),
                 "core_wrapped": "_start_prepare_core" in vars(controller),
             }), flush=True)
@@ -159,6 +162,51 @@ def test_real_gui_registers_extensions_in_install_order(tmp_path) -> None:
         "listing_photo_ownership",
         "batch_individual_row_binding",
     ]
+    assert probe["spawn_extensions"] == [
+        "account_transport_routing",
+        "listing_offer_intent",
+        "batch_product_files",
+        "listing_photo_ownership",
+    ]
+    assert probe["spawn_rebound"] is False
     # start_prepare itself is no longer rebound; the around-wrappers sit on the core.
     assert probe["start_prepare_rebound"] is False
     assert probe["core_wrapped"] is True
+
+
+def test_spawn_extensions_run_outermost_first_and_env_is_child_only(tmp_path, monkeypatch) -> None:
+    controller = BatchController(tmp_path)
+    started: list[tuple] = []
+    controller._spawn_core = lambda job_id, stage, argv, env=None: started.append(
+        (job_id, stage, list(argv), dict(env or {}))
+    )
+    order: list[str] = []
+
+    def transport(_c, request):
+        order.append("transport")
+        request.argv.append("--cdp-port=17001")
+
+    def intent(_c, request):
+        order.append("intent")
+        request.env[LISTING_INTENT_ENV] = "Black"
+
+    def photos(_c, request):
+        order.append("photos")
+        request.argv.append("--upload-image=a.jpg")
+
+    for name, hook in (("transport", transport), ("intent", intent), ("photos", photos)):
+        controller.register_spawn_extension(name, hook)
+
+    monkeypatch.delenv(LISTING_INTENT_ENV, raising=False)
+    controller._spawn("JOB-001", "execute", ["makro_execute_listing.py"])
+
+    assert order == ["photos", "intent", "transport"]  # last installed wrapper ran first
+    assert started == [
+        (
+            "JOB-001",
+            "execute",
+            ["makro_execute_listing.py", "--upload-image=a.jpg", "--cdp-port=17001"],
+            {LISTING_INTENT_ENV: "Black"},
+        )
+    ]
+    assert LISTING_INTENT_ENV not in os.environ

@@ -83,6 +83,26 @@ class PrepareExtension:
     configure: Callable[[Any, Any], None] | None = None
 
 
+@dataclass
+class SpawnRequest:
+    """One worker process about to start; spawn extensions may adjust it.
+
+    ``env`` holds per-process environment overrides (``None`` removes a
+    variable). They are applied to that child only, never to ``os.environ``.
+    """
+
+    job_id: str
+    stage: str
+    argv: list[str]
+    env: dict[str, str | None]
+
+
+@dataclass(frozen=True)
+class SpawnExtension:
+    name: str
+    hook: Callable[[Any, SpawnRequest], None]
+
+
 class BatchController(QObject):
     """Persistent batch scheduler around the canonical single-product engine.
 
@@ -111,6 +131,7 @@ class BatchController(QObject):
         self.project_root = project_root.resolve()
         self._lanes = BatchAccountLaneRegistry()
         self._prepare_extensions: list[PrepareExtension] = []
+        self._spawn_extensions: list[SpawnExtension] = []
         self._processes = LaneProcessMap(self._lanes.current_key)
         self._buffers = LaneProcessDataMap(self._processes, self._lanes.current_key)
         self._journals: dict[QProcess, AsyncRunJournal] = {}
@@ -774,7 +795,41 @@ class BatchController(QObject):
                 args.extend(["--upload-image", str(image)])
         return args
 
+    def register_spawn_extension(
+        self,
+        name: str,
+        hook: Callable[[Any, SpawnRequest], None],
+    ) -> None:
+        key = str(name or "").strip()
+        if not key:
+            raise ValueError("spawn extension needs a name")
+        if any(extension.name == key for extension in self._spawn_extensions):
+            raise ValueError(f"spawn extension already registered: {key}")
+        self._spawn_extensions.append(SpawnExtension(key, hook))
+
+    def spawn_extension_names(self) -> list[str]:
+        return [extension.name for extension in self._spawn_extensions]
+
     def _spawn(self, job_id: str, stage: str, args: list[str]) -> None:
+        """Start one worker after every spawn extension adjusted the request.
+
+        Extensions run in reverse registration order, matching the former
+        nested ``_spawn`` wrappers (the last installed wrapper ran first).
+        """
+
+        request = SpawnRequest(job_id=job_id, stage=stage, argv=list(args), env={})
+        for extension in reversed(self._spawn_extensions):
+            extension.hook(self, request)
+        self._spawn_core(request.job_id, request.stage, request.argv, env=request.env)
+
+    def _spawn_core(
+        self,
+        job_id: str,
+        stage: str,
+        args: list[str],
+        *,
+        env: dict[str, str | None] | None = None,
+    ) -> None:
         process = QProcess(self)
         process.setWorkingDirectory(str(self.project_root))
         process.setProcessChannelMode(QProcess.MergedChannels)
@@ -783,6 +838,11 @@ class BatchController(QObject):
         environment.insert("PYTHONIOENCODING", "utf-8")
         assert self.config is not None
         apply_child_ai_environment(environment, self.config)
+        for key, value in (env or {}).items():
+            if value is None:
+                environment.remove(key)
+            else:
+                environment.insert(key, str(value))
         process.setProcessEnvironment(environment)
         self._processes[process] = (job_id, stage)
         self._buffers[process] = ""
@@ -1198,4 +1258,6 @@ class BatchController(QObject):
 
 
 __all__ = [
-    "PrepareExtension","BatchController"]
+    "PrepareExtension",
+    "SpawnExtension",
+    "SpawnRequest","BatchController"]

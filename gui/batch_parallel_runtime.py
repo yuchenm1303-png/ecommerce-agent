@@ -86,7 +86,6 @@ class BatchParallelRuntime:
             self.project_root,
             scope_token=scope_token,
         )
-        self._original_spawn = self.controller._spawn
         self._original_start_source = self.controller._start_source
 
         self._install_controller_routing()
@@ -560,8 +559,8 @@ class BatchParallelRuntime:
                 execute_concurrency=execute_concurrency,
             )
 
-        def spawn(_controller: Any, job_id: str, stage: str, args: list[str]) -> None:
-            routed = list(args)
+        def route_account_transport(_controller: Any, request: Any) -> None:
+            job_id, stage, routed = request.job_id, request.stage, request.argv
             if stage in {"prepare", "execute"}:
                 job = _controller._job(job_id)
                 runtime._ensure_job_binding(job)
@@ -579,7 +578,7 @@ class BatchParallelRuntime:
                         f"[{job_id}] BROWSER_TRANSPORT_LANE port={job.makro_cdp_port} "
                         "mode=in-process-owned-worker"
                     )
-            runtime._original_spawn(job_id, stage, routed)
+            request.argv = routed
 
         def start_source(_controller: Any, job_id: str) -> None:
             if _controller.config is None:
@@ -597,7 +596,7 @@ class BatchParallelRuntime:
         # its first process pump; registered prepare extensions run around it.
         self.controller._start_prepare_core = MethodType(start_prepare, self.controller)
         self.controller.start_execution = MethodType(start_execution, self.controller)
-        self.controller._spawn = MethodType(spawn, self.controller)
+        self.controller.register_spawn_extension("account_transport_routing", route_account_transport)
         self.controller._start_source = MethodType(start_source, self.controller)
 
     def _ensure_owner(self, port: int, *, profile_dir: str | Path | None = None) -> None:

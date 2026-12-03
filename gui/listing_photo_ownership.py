@@ -531,27 +531,24 @@ class ListingPhotoOwnership:
         self.controller.start_execution = MethodType(start_execution, self.controller)
 
     def _install_execution_override(self) -> None:
-        original = self.controller._spawn
+        def route_listing_photos(_controller: Any, request: Any) -> None:
+            if request.stage != "execute" or not bool(getattr(_controller, "_execution_images", False)):
+                return
+            try:
+                job = _controller._job(request.job_id)
+                manual = self._job_images(job)
+                chosen = manual or _supplier_listing_images(Path(job.run_dir))
+            except Exception:
+                manual = ()
+                chosen = ()
+            request.argv = _replace_upload_image_args(request.argv, tuple(chosen))
+            source = "MANUAL" if manual else "SUPPLIER_AUTO"
+            _controller.log.emit(
+                f"[{request.job_id}] listing_photos={source} count={len(chosen)} "
+                "auxiliary_images=excluded"
+            )
 
-        def spawn(_controller: Any, job_id: str, stage: str, args: list[str]) -> None:
-            argv = list(args)
-            if stage == "execute" and bool(getattr(_controller, "_execution_images", False)):
-                try:
-                    job = _controller._job(job_id)
-                    manual = self._job_images(job)
-                    chosen = manual or _supplier_listing_images(Path(job.run_dir))
-                except Exception:
-                    manual = ()
-                    chosen = ()
-                argv = _replace_upload_image_args(argv, tuple(chosen))
-                source = "MANUAL" if manual else "SUPPLIER_AUTO"
-                _controller.log.emit(
-                    f"[{job_id}] listing_photos={source} count={len(chosen)} "
-                    "auxiliary_images=excluded"
-                )
-            original(job_id, stage, argv)
-
-        self.controller._spawn = MethodType(spawn, self.controller)
+        self.controller.register_spawn_extension("listing_photo_ownership", route_listing_photos)
 
     @staticmethod
     def _job_image_key(job: Any) -> str:
