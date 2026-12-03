@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 from app.product_pack import SUPPORTED_PRODUCT_PACK_SUFFIXES
 
 from .anchored_quick_panel import AnchoredQuickPanel, AnchoredQuickPanelPlacement
+from app.atomic_io import write_json_atomic
 
 
 _PRODUCT_FILE_FILTER = (
@@ -614,19 +615,12 @@ class BatchProductFilesUi(QObject):
         button = getattr(row, "product_files_button", None)
         opened = bool(self._active_row is row and self._panel.isVisible())
         if isinstance(button, QPushButton):
-            button.setText(f"资料 {len(files)}  {'▴' if opened else '▾'}")
-            if files:
-                preview = "\n".join(path.name for path in files[:8])
-                extra = len(files) - 8
-                button.setToolTip(
-                    "点击展开资料详情\n"
-                    + preview
-                    + (f"\n…还有 {extra} 个文件" if extra > 0 else "")
-                )
-            else:
-                button.setToolTip(
-                    "点击展开这一条商品的资料详情；可在弹窗中添加、查看、移除或清空资料。"
-                )
+            # Auxiliary files are AI/Resolver evidence only, never Product Photos.
+            button.setText(f"辅助资料 {len(files)}  {'▴' if opened else '▾'}")
+            button.setToolTip(
+                "只作为 AI / Resolver 商品证据，不会上传到 Makro Product Photos。"
+                + (("\n" + "\n".join(path.name for path in files[:8])) if files else "")
+            )
         if opened:
             self._refresh_panel(row)
 
@@ -650,41 +644,45 @@ class BatchProductFilesUi(QObject):
         return output
 
     def _job_files(self, job: Any) -> tuple[Path, ...]:
+        """Job-owned files first; the URL-keyed map is only a last fallback.
+
+        Two rows may share a supplier URL with different files, so per-job
+        ownership (in-memory map, then the job's own sidecar, which survives a
+        restart) must win over the URL key.
+        """
+
+        by_job = getattr(self.controller, "_supplemental_product_files_by_job_id", None)
+        job_id = str(getattr(job, "job_id", ""))
+        if isinstance(by_job, dict) and job_id in by_job:
+            return tuple(Path(value).resolve() for value in by_job[job_id])
+        sidecar = Path(job.run_dir).parent / _SIDECAR
+        if sidecar.is_file():
+            try:
+                payload = json.loads(sidecar.read_text(encoding="utf-8"))
+                return tuple(
+                    Path(str(value)).resolve()
+                    for value in payload.get("files") or []
+                    if str(value).strip()
+                )
+            except Exception:
+                return ()
         mapping = getattr(self.controller, "_supplemental_product_files_by_url", {})
         if isinstance(mapping, dict):
             files = mapping.get(str(job.product_url).casefold(), ())
             if files:
                 return tuple(Path(value).resolve() for value in files)
-        sidecar = Path(job.run_dir).parent / _SIDECAR
-        if not sidecar.is_file():
-            return ()
-        try:
-            payload = json.loads(sidecar.read_text(encoding="utf-8"))
-            return tuple(
-                Path(str(value)).resolve()
-                for value in payload.get("files") or []
-                if str(value).strip()
-            )
-        except Exception:
-            return ()
+        return ()
 
     @staticmethod
     def _write_job_sidecar(job: Any, files: tuple[Path, ...]) -> None:
         root = Path(job.run_dir).parent
         root.mkdir(parents=True, exist_ok=True)
         target = root / _SIDECAR
-        target.write_text(
-            json.dumps(
-                {
+        write_json_atomic(target, {
                     "schema_version": 1,
                     "product_url": str(job.product_url),
                     "files": [str(path.resolve()) for path in files],
-                },
-                ensure_ascii=False,
-                indent=2,
-            ),
-            encoding="utf-8",
-        )
+                })
 
     def _refresh_toolbar_hint(self) -> None:
         for label in self.editor.findChildren(type(getattr(self.editor, "summary", None))):

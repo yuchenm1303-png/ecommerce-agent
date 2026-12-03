@@ -88,18 +88,9 @@ class ListingOfferHardening:
         return entries
 
     def _install_batch_job_owned_intents(self) -> None:
-        original_job_intent = self.support._job_intent
-
-        def job_intent(_support: Any, job: Any) -> str:
-            owned = getattr(self.controller, "_listing_offer_intent_by_job_id", {})
-            if isinstance(owned, dict):
-                value = owned.get(str(job.job_id))
-                if value is not None:
-                    return _clean(value)
-            return _clean(original_job_intent(job))
-
-        self.support._job_intent = MethodType(job_intent, self.support)
-
+        # Per-row intents are persisted on job.listing_intent by
+        # record_job_intent(), so ListingOfferSupport._job_intent already
+        # returns the row's value; no override is needed.
         def apply_row_intents(_controller: Any, batch: Any, pending: list[str]) -> None:
             if len(pending) != len(batch.jobs):
                 return

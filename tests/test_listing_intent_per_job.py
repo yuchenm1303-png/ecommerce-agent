@@ -95,3 +95,26 @@ def test_offer_intent_reorders_automatic_photos_without_changing_the_set(tmp_pat
     # No intent or no distinguishing observation: original order is kept.
     assert _rank_by_offer_intent(tuple(images), run_dir, "") == tuple(images)
     assert _rank_by_offer_intent(tuple(images), run_dir, "Green") == tuple(images)
+
+
+def test_duplicate_url_rows_keep_their_own_product_files_after_restart(tmp_path: Path) -> None:
+    from gui.batch_product_files import BatchProductFilesUi
+
+    spec_a = tmp_path / "black-spec.pdf"
+    spec_b = tmp_path / "white-spec.pdf"
+    spec_a.write_bytes(b"a")
+    spec_b.write_bytes(b"b")
+    black, white = _job(tmp_path, "JOB-001"), _job(tmp_path, "JOB-002")
+    BatchProductFilesUi._write_job_sidecar(black, (spec_a,))
+    BatchProductFilesUi._write_job_sidecar(white, (spec_b,))
+
+    # After a restart only the persisted sidecars remain; a stale URL-keyed map
+    # (same URL for both rows) must not win over job ownership.
+    restarted = SimpleNamespace(
+        controller=SimpleNamespace(
+            _supplemental_product_files_by_job_id={},
+            _supplemental_product_files_by_url={URL.casefold(): [str(spec_b)]},
+        )
+    )
+    assert BatchProductFilesUi._job_files(restarted, black) == (spec_a.resolve(),)
+    assert BatchProductFilesUi._job_files(restarted, white) == (spec_b.resolve(),)
