@@ -359,26 +359,13 @@ class BatchProductFilesUi(QObject):
         self._detail.done_requested.connect(self._panel.dismiss)
         self._panel.dismissed.connect(self._panel_dismissed)
 
-        for row in list(self.editor.rows):
-            self._decorate_row(row)
+        self.editor.register_row_decorator("batch_product_files", self._decorate_row)
 
-        original_add_row = self.editor.add_row
-
-        def add_row(_editor: Any, *args: Any, **kwargs: Any):
-            row = original_add_row(*args, **kwargs)
-            self._decorate_row(row)
-            return row
-
-        self.editor.add_row = MethodType(add_row, self.editor)
-
-        original_set_locked = self.editor.set_locked
-
-        def set_locked(_editor: Any, locked: bool) -> None:
-            original_set_locked(bool(locked))
+        def sync_file_buttons(_editor: Any, _locked: bool) -> None:
             for row in list(_editor.rows):
                 self._sync_row_enabled(row)
 
-        self.editor.set_locked = MethodType(set_locked, self.editor)
+        self.editor.register_lock_listener("batch_product_files", sync_file_buttons)
 
         def capture_files(_controller: Any, _urls: list[str]) -> dict[str, Any]:
             mapping = self._files_by_url()

@@ -114,6 +114,11 @@ def fake_exec(app):
                 "extensions": controller.prepare_extension_names(),
                 "spawn_extensions": controller.spawn_extension_names(),
                 "spawn_rebound": "_spawn" in vars(controller),
+                "editor": workspace._batch_url_editor.extension_names(),
+                "editor_rebound": sorted(
+                    name for name in ("add_row", "set_locked")
+                    if name in vars(workspace._batch_url_editor)
+                ),
                 "start_prepare_rebound": "start_prepare" in vars(controller),
                 "core_wrapped": "_start_prepare_core" in vars(controller),
             }), flush=True)
@@ -169,6 +174,21 @@ def test_real_gui_registers_extensions_in_install_order(tmp_path) -> None:
         "listing_photo_ownership",
     ]
     assert probe["spawn_rebound"] is False
+    assert probe["editor"] == {
+        "row_decorators": [
+            "listing_offer_intent",
+            "batch_sku_spec",
+            "batch_product_files",
+            "listing_photo_ownership",
+            "batch_individual_controls",
+        ],
+        "lock_listeners": [
+            "listing_offer_intent",
+            "batch_product_files",
+            "batch_individual_controls",
+        ],
+    }
+    assert probe["editor_rebound"] == []
     # start_prepare itself is no longer rebound; the around-wrappers sit on the core.
     assert probe["start_prepare_rebound"] is False
     assert probe["core_wrapped"] is True
@@ -210,3 +230,27 @@ def test_spawn_extensions_run_outermost_first_and_env_is_child_only(tmp_path, mo
         )
     ]
     assert LISTING_INTENT_ENV not in os.environ
+
+
+def test_url_editor_runs_row_decorators_and_lock_listeners_in_order(qtbot=None) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    from gui.batch_url_editor import BatchUrlEditor
+
+    QApplication.instance() or QApplication([])
+    editor = BatchUrlEditor()
+    calls: list[tuple] = []
+    existing = list(editor.rows)
+
+    editor.register_row_decorator("a", lambda row: calls.append(("a", row)))
+    editor.register_row_decorator("b", lambda row: calls.append(("b", row)), apply_existing=False)
+    editor.register_lock_listener("a", lambda ed, locked: calls.append(("lock-a", locked)))
+    editor.register_lock_listener("b", lambda ed, locked: calls.append(("lock-b", locked)))
+    assert calls == [("a", row) for row in existing]
+
+    calls.clear()
+    row = editor.add_row("https://supplier.example/item/1")
+    editor.set_locked(True)
+    assert calls == [("a", row), ("b", row), ("lock-a", True), ("lock-b", True)]
+    with pytest.raises(ValueError):
+        editor.register_row_decorator("a", lambda row: None)

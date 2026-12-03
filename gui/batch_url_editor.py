@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -183,6 +184,10 @@ class BatchUrlEditor(QWidget):
         super().__init__(parent)
         self.rows: list[BatchUrlRow] = []
         self.locked = False
+        # Explicit extension points (formerly nested add_row/set_locked
+        # MethodType wrappers). Run in registration order.
+        self._row_decorators: list[tuple[str, Callable[[BatchUrlRow], None]]] = []
+        self._lock_listeners: list[tuple[str, Callable[["BatchUrlEditor", bool], None]]] = []
         self.setFixedHeight(_EDITOR_HEIGHT)
 
         root = QVBoxLayout(self)
@@ -312,6 +317,39 @@ class BatchUrlEditor(QWidget):
         if len(self.rows) > _VISIBLE_ROWS:
             self.scroll.ensureWidgetVisible(row, 0, 4)
 
+    def register_row_decorator(
+        self,
+        name: str,
+        decorate: Callable[[BatchUrlRow], None],
+        *,
+        apply_existing: bool = True,
+    ) -> None:
+        """Add per-row controls to every current and future row."""
+
+        if any(existing == name for existing, _ in self._row_decorators):
+            raise ValueError(f"row decorator already registered: {name}")
+        self._row_decorators.append((name, decorate))
+        if apply_existing:
+            for row in list(self.rows):
+                decorate(row)
+
+    def register_lock_listener(
+        self,
+        name: str,
+        listener: Callable[["BatchUrlEditor", bool], None],
+    ) -> None:
+        """Called after every set_locked() so extensions sync their controls."""
+
+        if any(existing == name for existing, _ in self._lock_listeners):
+            raise ValueError(f"lock listener already registered: {name}")
+        self._lock_listeners.append((name, listener))
+
+    def extension_names(self) -> dict[str, list[str]]:
+        return {
+            "row_decorators": [name for name, _ in self._row_decorators],
+            "lock_listeners": [name for name, _ in self._lock_listeners],
+        }
+
     def add_row(self, url: str = "", *, enabled: bool = True) -> BatchUrlRow:
         row = BatchUrlRow(self, len(self.rows) + 1, url)
         row.toggle.setChecked(bool(enabled))
@@ -320,6 +358,8 @@ class BatchUrlEditor(QWidget):
         row.set_locked(self.locked)
         self._refresh_summary()
         self._scroll_to_row(row)
+        for _name, decorate in self._row_decorators:
+            decorate(row)
         return row
 
     def add_urls(self, urls: list[str]) -> None:
@@ -390,6 +430,8 @@ class BatchUrlEditor(QWidget):
         self.add_button.setEnabled(not self.locked)
         for row in self.rows:
             row.set_locked(self.locked)
+        for _name, listener in self._lock_listeners:
+            listener(self, self.locked)
 
     # Compatibility with the old QPlainTextEdit attribute used by BatchWorkspace.
     def setReadOnly(self, read_only: bool) -> None:  # noqa: N802

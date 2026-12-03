@@ -34,17 +34,7 @@ class BatchSkuSpecUi(QObject):
         if self.editor is None or self.support is None:
             raise RuntimeError("Batch SKU UI requires BatchUrlEditor + ListingOfferSupport")
 
-        for row in list(self.editor.rows):
-            self._polish_row(row)
-
-        original_add_row = self.editor.add_row
-
-        def add_row(_editor: Any, *args: Any, **kwargs: Any):
-            row = original_add_row(*args, **kwargs)
-            self._polish_row(row)
-            return row
-
-        self.editor.add_row = MethodType(add_row, self.editor)
+        self.editor.register_row_decorator("batch_sku_spec", self._polish_row)
         self._update_toolbar_hint()
 
         # Older builds could persist a REVIEW state solely because a protected
