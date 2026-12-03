@@ -268,16 +268,22 @@ class ListingOfferSupport(QObject):
 
     # --------------------------------------------------------------- Process env
     def _install_process_handoff(self) -> None:
-        original_single_start = self.window._start_mode
+        window = self.window
 
-        def start_mode(_window: Any, mode: str) -> None:
-            intent = _clean_intent(_window.listing_intent_input.text())
-            _with_process_intent(intent, lambda: original_single_start(mode))
-            run_dir = getattr(_window.runner, "run_dir", None)
+        def single_intent() -> str:
+            return _clean_intent(window.listing_intent_input.text())
+
+        def inject_intent(_runner: Any, _config: Any, _mode: str, env: dict[str, str]) -> None:
+            env[LISTING_INTENT_ENV] = single_intent()
+
+        def record_intent(runner: Any, _config: Any, _mode: str) -> None:
+            run_dir = getattr(runner, "run_dir", None)
             if isinstance(run_dir, Path) and run_dir.exists():
-                _write_intent_sidecar(run_dir, intent)
+                _write_intent_sidecar(run_dir, single_intent())
 
-        self.window._start_mode = MethodType(start_mode, self.window)
+        window.runner.register_launch_extension(
+            "listing_offer_intent", env=inject_intent, after_start=record_intent
+        )
 
         def apply_url_intents(_controller: Any, batch: Any, mapping: dict[str, str]) -> None:
             for job in batch.jobs:

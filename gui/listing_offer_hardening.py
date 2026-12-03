@@ -152,16 +152,8 @@ class ListingOfferHardening:
         if not isinstance(editor, QLineEdit):
             return
 
-        original_start = self.window._start_mode
-
-        def start_mode(_window: Any, mode: str) -> None:
-            launch_intent = _clean(editor.text())
-            original_start(mode)
-            run_dir = getattr(_window.runner, "run_dir", None)
-            if mode in {"step3", "full"} and isinstance(run_dir, Path):
-                _write_sidecar(run_dir, launch_intent)
-
-        self.window._start_mode = MethodType(start_mode, self.window)
+        # The launch intent is injected and recorded once by the runner's
+        # "listing_offer_intent" launch extension (listing_offer_support).
         editor.textChanged.connect(lambda _text: self._sync_single_gate())
         self.window.real_scope_combo.currentIndexChanged.connect(
             lambda _index: self._sync_single_gate()

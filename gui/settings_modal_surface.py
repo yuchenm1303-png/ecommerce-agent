@@ -372,7 +372,6 @@ class AISettingsModalController:
         self.button.setToolTip("AI 服务 / API Key / 图像优化")
         self.button.clicked.connect(self.open)
         self._panel: AISettingsContent | None = None
-        self._runner_start: Callable[..., Any] | None = None
         self._install_header_button()
         self._install_runtime_binding()
 
@@ -418,14 +417,10 @@ class AISettingsModalController:
 
     def _install_runtime_binding(self) -> None:
         runner = self.window.runner
-        self._runner_start = runner.start
-
-        def single_start(config, *args, **kwargs):
-            self._apply_runtime(config)
-            assert self._runner_start is not None
-            return self._runner_start(config, *args, **kwargs)
-
-        runner.start = single_start
+        runner.register_launch_extension(
+            "ai_runtime_settings",
+            configure=lambda _runner, config, _mode: self._apply_runtime(config),
+        )
 
         batch_workspace = getattr(self.window, "batch_workspace", None)
         controller = getattr(batch_workspace, "controller", None)
