@@ -121,7 +121,9 @@ def test_final_plan_is_pure_and_never_attaches_makro_browser():
     assert "MakroDomainAdapter" not in source
     assert "load_ai_decision_packet(" in source
     assert "build_live_fill_plan(" in source
-    assert "generated_sku = generate_listing_sku(str(args.product_url))" in source
+    assert "generated_sku = run_listing_sku(" in source
+    assert "Path(args.decision_packet).resolve().parent" in source
+    assert "generate_listing_sku(" not in source
     assert '"captured_parent_schema_no_browser_reattach"' in source
 
 

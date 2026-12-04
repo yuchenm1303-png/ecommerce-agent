@@ -406,9 +406,12 @@ def _decimal_answer(item: LiveFillPlanItem) -> Decimal | None:
     if not item.resolution.answer_values:
         return None
     try:
-        return Decimal(item.resolution.answer_values[0].strip())
+        # Accept thousands separators ("6,000") so the price/MOQ relation is
+        # never silently skipped for a value the text control will accept.
+        parsed = Decimal(item.resolution.answer_values[0].strip().replace(",", ""))
     except (InvalidOperation, AttributeError):
         return None
+    return parsed if parsed.is_finite() else None
 
 
 def _block(items: list[LiveFillPlanItem], keys: tuple[str, ...], detail: str) -> None:
