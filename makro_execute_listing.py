@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright
 from app.ai_decisions import load_ai_decision_packet
 from app.browser_page_owner import find_page_by_target_id
 from app.browser_session import DEFAULT_CDP_PORT, EdgeHarness, is_cdp_ready
-from app.business_fields import generate_listing_sku, generated_business_bundle
+from app.business_fields import generated_business_bundle, run_listing_sku
 from app.evidence_contract import ProductIdentity
 from app.fill_plan import BLOCKED, build_live_fill_plan
 from app.live_schema import assert_live_schema_matches, load_live_schema
@@ -355,7 +355,10 @@ def main() -> int:
         decision_packet,
         planned_live_fields,
     )
-    generated_sku = generate_listing_sku(args.product_url)
+    generated_sku = run_listing_sku(
+        Path(args.decision_packet).resolve().parent,
+        args.product_url,
+    )
     business_bundle = generated_business_bundle(args.product_url, sku=generated_sku)
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")

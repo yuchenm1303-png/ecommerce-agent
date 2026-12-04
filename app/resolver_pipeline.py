@@ -24,7 +24,7 @@ from .ai_service_settings import (
     RUNTIME_WEB_KEY_ENV,
 )
 from .best_effort_inference import run_best_effort_inference
-from .business_fields import generate_listing_sku
+from .business_fields import run_listing_sku
 from .compact_evidence import build_compact_evidence, write_compact_evidence
 from .image_evidence import run_image_evidence, write_image_observations
 from .listing_images import (
@@ -340,7 +340,7 @@ def run_resolver(args: Any) -> int:
         *list(args.supplier_snapshot),
     ]
     product_reference_url = acquired.product_reference_url
-    generated_sku = generate_listing_sku(product_reference_url)
+    generated_sku = run_listing_sku(output_dir, product_reference_url)
     capture_info = _capture_info(acquired, product_images, listing_images)
     capture_info["listing_images_rejected"] = listing_image_selection.rejected_count
     capture_info["semantic_images_used"] = len(image_paths)

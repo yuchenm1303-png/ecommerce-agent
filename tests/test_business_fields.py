@@ -125,3 +125,39 @@ def test_account_fixed_labels_are_business_fields_and_skip_product_reasoning():
 def test_listing_status_remains_unset():
     bundle = generated_business_bundle(URL, sku="812345678901")
     assert bundle.candidates(("listing_status", "Listing Status")) == []
+
+
+def test_run_listing_sku_is_created_once_and_reused_by_later_stages(tmp_path):
+    run_dir = tmp_path / "resolve-ai-1"
+    first = business_fields.run_listing_sku(run_dir, URL)
+    # Planner and executor run in separate processes with the same Resolver dir.
+    second = business_fields.run_listing_sku(run_dir, URL)
+    third = business_fields.run_listing_sku(run_dir, "https://detail.1688.com/offer/850845635717.html/")
+
+    assert first == second == third
+    assert len(first) == 12 and first.isdigit()
+    assert (run_dir / business_fields.LISTING_SKU_SIDECAR).is_file()
+
+
+def test_run_listing_sku_is_fresh_for_a_new_resolver_run(tmp_path, monkeypatch):
+    draws = iter((1, 2))
+    monkeypatch.setattr(business_fields.secrets, "randbelow", lambda _limit: next(draws))
+
+    assert business_fields.run_listing_sku(tmp_path / "run-a", URL) == "100000000001"
+    assert business_fields.run_listing_sku(tmp_path / "run-b", URL) == "100000000002"
+
+
+def test_run_listing_sku_fails_closed_for_other_product_or_corrupt_record(tmp_path):
+    run_dir = tmp_path / "resolve-ai-1"
+    business_fields.run_listing_sku(run_dir, URL)
+    with pytest.raises(ValueError, match="另一个商品链接"):
+        business_fields.run_listing_sku(run_dir, "https://detail.1688.com/offer/1.html")
+
+    (run_dir / business_fields.LISTING_SKU_SIDECAR).write_text("{broken", encoding="utf-8")
+    with pytest.raises(ValueError, match="无法读取"):
+        business_fields.run_listing_sku(run_dir, URL)
+
+
+def test_bare_status_label_is_not_a_business_field():
+    assert is_business_question("Listing Status") is True
+    assert is_business_question("Status") is False

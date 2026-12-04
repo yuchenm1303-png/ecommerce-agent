@@ -216,6 +216,8 @@ def test_resolver_uses_only_captured_product_url_sources(tmp_path, monkeypatch):
     assert manifest["primary_product_url"] == PRODUCT_URL
     generated_sku = str(manifest["generated_listing_sku"])
     assert len(generated_sku) == 12 and generated_sku.isdigit()
+    sku_sidecar = json.loads((run_dir / "listing-sku.json").read_text(encoding="utf-8"))
+    assert sku_sidecar["sku"] == generated_sku
     assert manifest["source_capture"]["embedded_data_items"] == 1
     assert manifest["source_capture"]["product_image_urls"] == 1
     assert manifest["source_capture"]["product_images_downloaded"] == 1

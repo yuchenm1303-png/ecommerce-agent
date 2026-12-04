@@ -22,7 +22,7 @@ from playwright.sync_api import sync_playwright
 from app.ai_decisions import load_ai_decision_packet
 from app.browser_page_owner import find_page_by_target_id
 from app.browser_session import DEFAULT_CDP_PORT, EdgeHarness
-from app.business_fields import generate_listing_sku, generated_business_bundle
+from app.business_fields import generated_business_bundle, run_listing_sku
 from app.evidence_contract import ProductIdentity
 from app.failure_contract import run_cli_with_failure_journal
 from app.fill_plan import build_live_fill_plan
@@ -249,7 +249,10 @@ def _plan_from_captured_schema(args: argparse.Namespace) -> int:
         grounding,
         expected_identity=ProductIdentity(),
     )
-    generated_sku = generate_listing_sku(str(args.product_url))
+    generated_sku = run_listing_sku(
+        Path(args.decision_packet).resolve().parent,
+        str(args.product_url),
+    )
     business_bundle = generated_business_bundle(
         str(args.product_url),
         sku=generated_sku,

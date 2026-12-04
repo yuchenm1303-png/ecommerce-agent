@@ -69,6 +69,14 @@ def test_policy_matching_tolerates_live_key_formatting() -> None:
     assert _policy_blank_reason(item) == "seller_policy_leave_blank"
 
 
+def test_required_certifications_and_ingredients_follow_the_fill_plan() -> None:
+    for key, label in (("certifications", "Certifications"), ("ingredients", "Ingredients")):
+        required = SimpleNamespace(attribute_key=key, label=label, required=True)
+        optional = SimpleNamespace(attribute_key=key, label=label, required=False)
+        assert _policy_blank_reason(required) is None
+        assert _policy_blank_reason(optional) == "seller_policy_leave_blank"
+
+
 def test_production_executor_is_wired_to_fast_section_policy() -> None:
     import makro_execute_listing
 

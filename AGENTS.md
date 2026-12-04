@@ -50,6 +50,8 @@ AI 负责跨语言理解、页面规格/variant 关系、packaging/body/mount sc
 - Sales Package 表示**本次买家实际收到的物品清单**，有 offer intent 时优先按该销售套装消歧，再与 exact supplier evidence 协调；不得按品类常识补“标准配件”；
 - EAN/GTIN、Certifications 等 exact/compliance 字段禁止 best-effort 编造；
 - 所有 unresolved required 字段（包括 Model Name、Sales Package、EAN/Certification 等关键字段）统一走 deterministic non-AI fallback：按 live 控件族填文本 `N/A` / 数值 `1` / 第一个 enabled live option，再经过 live hard guard；控件不受支持时 fail closed。AI/Web 仍不得编造这些字段的值；
+- **价格字段（Base Price/MRP、Selling Price）永远不走机械兜底**（数值 `1` 会变成真实售价）：价格只能来自账号默认值或用户显式值，否则保持 BLOCKED；
+- Certifications / Ingredients：**optional** 时执行器按 seller policy 保持留空；**required** 时以 Fill Plan 的 READY 值（证据答案 / 用户值 / 机械兜底）为准正常写入，执行器不得再把它清空；
 - 标准规格标点如 `USB-C`、`2-in-1`、`220-240 V` 可以保留；禁止无意义装饰符号和不受证据支持的医疗/营销声明。
 
 ## Web Fill
@@ -64,11 +66,11 @@ returned URL 必须来自实际 `web_search` source；模型编造 URL 丢弃。
 
 Makro SKU ID 是 seller-controlled identifier，不是 supplier SKU、不是 listing offer intent，也不是产品事实。
 
-`app/business_fields.py` 为每次 listing attempt 机械生成 fresh 12 位数字 Seller SKU；同一 run 内复用同一个值，避免重试阶段漂移；它不进入 AI 商品身份，也不拿去搜索或验证商品。
+`app/business_fields.py` 为每次 listing attempt 机械生成 fresh 12 位数字 Seller SKU；同一 run 内复用同一个值，避免重试阶段漂移；它不进入 AI 商品身份，也不拿去搜索或验证商品。实现方式：Resolver 生成一次并写入其输出目录（与 `ai-decisions.json` 同目录）的 `listing-sku.json`；`makro_plan_listing.py` 与 `makro_execute_listing.py` 通过 `--decision-packet` 所在目录读取同一个值（`run_listing_sku()`），因此只读 Fill Plan 里看到的 SKU 就是真实写入 Makro 的 SKU。新的 Resolver run 得到新目录和新 SKU；记录损坏或属于其他商品链接时 fail closed。
 
 其他 business fields（价格、库存、MOQ、Fulfilment、Shipping SLA、Listing Status、Selling Region 等）只能来自明确 seller/business/config/rule 输入；缺失就 blocked，不允许 AI/Web 猜。
 
-**Base Price / MRP 与 Selling Price 使用账号固定默认值：MRP = 6000，Selling Price = 5000**（`app/business_fields.py` 的 `FIXED_COMMERCIAL_ACCOUNT_DEFAULTS`，`source_type=config`）。Single / Batch 都直接使用该值，真实执行不暂停等待人工定价；Visual HUD 只做只读参考，永远 `pointer-events:none`，不得改变填写流程。用户可在 GUI 中以 `source_type=user` 显式覆盖某个商品的价格，覆盖值同样走 hard validation、价格关系校验、正式写入、Save/reopen verification。Selling Price > Base Price/MRP 必须 fail closed。
+**Base Price / MRP 与 Selling Price 使用账号固定默认值：MRP = 6000，Selling Price = 5000**（`app/business_fields.py` 的 `FIXED_COMMERCIAL_ACCOUNT_DEFAULTS`，`source_type=config`）。Single / Batch 都直接使用该值，真实执行不暂停等待人工定价；Visual HUD 只做只读参考，永远 `pointer-events:none`，不得改变填写流程。用户可在 GUI 中以 `source_type=user` 显式覆盖某个商品的价格（Single GUI 在价格仍为账号默认值时显示可选覆盖框；留空即使用默认值），覆盖值同样走 hard validation、价格关系校验、正式写入、Save/reopen verification。用户 price override 只允许替换 `source_type=config` 的账号默认价格，不得替换其他 READY 字段；覆盖值必须是大于 0 的有限数字（千分位逗号机械去除），无效时该价格 BLOCKED，不得静默回退到默认值。Selling Price > Base Price/MRP 必须 fail closed。
 
 当前 live schema 已明确知道哪些字段 `required=true`。正常 Resolver/Web/content policy 跑完后：仍未解决的 required 字段（含关键字段）走 deterministic non-AI fallback；用户也可以在 GUI 中显式提供值。所有用户值/兜底值都只经过当前 Makro option/unit/field hard guards，不得触发第二轮 AI/Web 搜索。
 

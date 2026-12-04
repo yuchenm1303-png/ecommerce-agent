@@ -7,7 +7,11 @@ from typing import Any
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QLineEdit, QMessageBox
 
-from app.business_decisions import is_user_decision_business_field, price_decision_advisory
+from app.business_decisions import (
+    PRICE_DECISION_KEYS,
+    is_user_decision_business_field,
+    price_decision_advisory,
+)
 from app.listing_content_policy import allow_required_fallback
 from app.required_overrides import (
     load_required_blocked_fields,
@@ -22,8 +26,10 @@ from .error_dialog import show_error
 class RequiredInputSupport(QObject):
     """Cover required Makro gaps after the authoritative AI pass.
 
-    AI READY fields are never changed here.  Only required fields that remain
-    BLOCKED after Resolver are exposed for optional manual input; if the user
+    AI READY fields are never changed here.  Required fields that remain
+    BLOCKED after Resolver are exposed for optional manual input, plus the two
+    price fields while they still carry the account default (MRP 6000 / Selling
+    Price 5000) so the user can override the price for this product; if the user
     leaves one empty, Full Step 3 generates the shared deterministic live-schema
     fallback (first executable option, numeric ``1`` with live qualifier, or
     free-text ``N/A``).
@@ -44,6 +50,7 @@ class RequiredInputSupport(QObject):
         self.labels: dict[str, str] = {}
         self.fields: dict[str, dict[str, Any]] = {}
         self.explicit_overrides: dict[str, dict[str, Any]] = {}
+        self.price_override_ids: set[str] = set()
         self._original_start = window._start_real_execution
 
         window.runner.result_updated.connect(self._on_result)
@@ -63,7 +70,11 @@ class RequiredInputSupport(QObject):
         schema_path = latest_live_schema(result.run_dir)
         if plan_path is None or schema_path is None or not plan_path.is_file() or not schema_path.is_file():
             return []
-        return load_required_blocked_fields(plan_path, schema_path)
+        return load_required_blocked_fields(
+            plan_path,
+            schema_path,
+            include_price_overrides=True,
+        )
 
     def _table_row_for_field_id(self, identifier: str) -> int | None:
         table = self.window.field_table
@@ -99,6 +110,7 @@ class RequiredInputSupport(QObject):
         self.labels = {}
         self.fields = {}
         self.explicit_overrides = {}
+        self.price_override_ids = set()
 
         required = self._required_blocked(result)
         for missing in required:
@@ -107,6 +119,8 @@ class RequiredInputSupport(QObject):
             self.values[identifier] = previous_values.get(identifier, "")
             self.labels[identifier] = missing["label"]
             self.fields[identifier] = field
+            if missing.get("price_override"):
+                self.price_override_ids.add(identifier)
 
             row = self._table_row_for_field_id(identifier)
             if row is None:
@@ -115,8 +129,12 @@ class RequiredInputSupport(QObject):
             fallback, fallback_text = self._fallback_preview(field)
             advisory = price_decision_advisory(field)
             editor = QLineEdit()
-            if advisory:
-                editor.setPlaceholderText("可选手动覆盖")
+            if identifier in self.price_override_ids:
+                current = " + ".join(missing.get("current_values") or []) or "账号默认值"
+                editor.setPlaceholderText(f"可选覆盖 · 留空使用 {current}")
+                editor.setProperty("sellerDecisionKind", advisory.get("kind", "user_decision") if advisory else "price_reference")
+            elif advisory:
+                editor.setPlaceholderText("必填 · 请填写价格（价格不使用自动兜底）")
                 editor.setProperty("sellerDecisionKind", advisory.get("kind", "user_decision"))
             elif fallback is None:
                 editor.setPlaceholderText("必填 · 当前 live 字段无法自动兜底")
@@ -158,7 +176,11 @@ class RequiredInputSupport(QObject):
             decisions = sum(
                 1 for item in required if is_user_decision_business_field(item["field"])
             )
-            fallback_count = len(required) - decisions
+            fallback_count = sum(
+                1
+                for item in required
+                if str(item["field"].get("attribute_key") or "") not in PRICE_DECISION_KEYS
+            )
             self.window.fields_hint.setText(
                 f"READY={result.ready}"
                 + (f" · {decisions} 个价格字段可手动覆盖" if decisions else "")
@@ -239,7 +261,7 @@ class RequiredInputSupport(QObject):
         if scope == FULL_STEP3 and self.fields:
             self.window.real_start_button.setEnabled(result.ready > 0 or bool(self.fields))
             manual = self._manual_count()
-            automatic = max(0, len(self.fields) - manual)
+            automatic = self._automatic_count()
             self.window.real_start_button.setToolTip(
                 f"可直接开始；{manual} 个使用用户值 · {automatic} 个 unresolved required 使用机械兜底。"
             )
@@ -249,8 +271,26 @@ class RequiredInputSupport(QObject):
         if result.ready <= 0:
             self.window.real_start_button.setToolTip("当前 Fill Plan 没有 READY 字段。")
 
-    def _merged_overrides(self) -> list[dict[str, Any]]:
-        """User value wins; otherwise generate fallback for every blocked required field."""
+    def _is_price_field(self, identifier: str) -> bool:
+        field = self.fields.get(identifier) or {}
+        return str(field.get("attribute_key") or "") in PRICE_DECISION_KEYS
+
+    def _automatic_count(self) -> int:
+        return sum(
+            1
+            for identifier in self.fields
+            if not self._is_price_field(identifier)
+            and not self.explicit_overrides.get(identifier)
+            and not self.values.get(identifier, "").strip()
+        )
+
+    def _merged_overrides(self, *, include_fallback: bool = True) -> list[dict[str, Any]]:
+        """User value wins; otherwise generate fallback for every blocked required field.
+
+        Price fields never receive the generic fallback (a numeric ``1`` would be
+        a real selling price): an empty price box keeps the account default when
+        it is READY, and stays BLOCKED otherwise.
+        """
 
         overrides: list[dict[str, Any]] = []
         for identifier, field in self.fields.items():
@@ -268,11 +308,11 @@ class RequiredInputSupport(QObject):
                         "source_type": "user",
                     }
                 )
-            else:
+            elif include_fallback and not self._is_price_field(identifier):
                 overrides.append(required_fallback_override(field))
         return overrides
 
-    def _write_overrides(self) -> Path | None:
+    def _write_overrides(self, *, include_fallback: bool = True) -> Path | None:
         result = getattr(self.window, "current_result", None)
         if result is None:
             return None
@@ -280,7 +320,7 @@ class RequiredInputSupport(QObject):
         if schema_path is None:
             raise RuntimeError("找不到当前 run 的 live schema，无法保存必填补充值。")
         path = schema_path.with_name("required-overrides.json")
-        overrides = self._merged_overrides()
+        overrides = self._merged_overrides(include_fallback=include_fallback)
         if not overrides:
             if path.exists():
                 path.unlink()
@@ -311,7 +351,7 @@ class RequiredInputSupport(QObject):
                 path = self._write_overrides()
                 if self.fields:
                     manual = self._manual_count()
-                    automatic = max(0, len(self.fields) - manual)
+                    automatic = self._automatic_count()
                     self.window.fields_hint.setText(
                         f"必填预检完成 · 用户值 {manual} · 自动兜底 {automatic}"
                     )
@@ -326,11 +366,20 @@ class RequiredInputSupport(QObject):
                             f"user={manual} fallback_candidates={automatic} ai_calls=0"
                         )
             else:
-                schema_path = latest_live_schema(result.run_dir)
-                if schema_path is not None:
-                    stale = schema_path.with_name("required-overrides.json")
-                    if stale.exists():
-                        stale.unlink()
+                # Section scope never generates mechanical fallbacks, but values
+                # the user typed (e.g. a price override) must still be honoured
+                # instead of being silently discarded.
+                path = (
+                    self._write_overrides(include_fallback=False)
+                    if self._manual_count()
+                    else None
+                )
+                if path is None:
+                    schema_path = latest_live_schema(result.run_dir)
+                    if schema_path is not None:
+                        stale = schema_path.with_name("required-overrides.json")
+                        if stale.exists():
+                            stale.unlink()
         except Exception as exc:
             show_error(self.window, "必填字段兜底失败", exc, critical=True)
             return

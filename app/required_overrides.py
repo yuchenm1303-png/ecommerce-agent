@@ -1,11 +1,20 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterable
 
 from .ai_decisions import field_id
-from .fill_plan import BLOCKED, READY, LiveFillPlan, LiveFillPlanItem, _apply_business_relations
+from .business_decisions import PRICE_DECISION_KEYS
+from .fill_plan import (
+    BLOCKED,
+    READY,
+    LiveFillPlan,
+    LiveFillPlanItem,
+    _apply_business_relations,
+    _block,
+)
 from .hard_field_validators import validate_resolved_answer
 from .listing_content_policy import allow_required_fallback
 from .live_field_contract import execution_contract
@@ -31,6 +40,37 @@ _OPTION_PLACEHOLDERS = {
 
 class RequiredOverrideError(ValueError):
     """Raised when a required-field completion value cannot be bound safely."""
+
+
+def is_price_override_target(attribute_key: object, action: object, source_type: object) -> bool:
+    """Whether a READY price still carries the account default and may be replaced.
+
+    Base Price / Selling Price are READY from ``FIXED_COMMERCIAL_ACCOUNT_DEFAULTS``
+    (``source_type=config``) before the user ever sees them.  An explicit
+    ``source_type=user`` price for that product must replace the account default;
+    any other READY field keeps the normal "READY is final" rule.
+    """
+
+    return (
+        str(attribute_key or "") in PRICE_DECISION_KEYS
+        and str(action or "").casefold() == READY
+        and str(source_type or "").casefold() == "config"
+    )
+
+
+def _normalized_user_price(label: str, values: list[str]) -> list[str]:
+    """Mechanically validate one explicit user price; never interpret it."""
+
+    if len(values) != 1:
+        raise RequiredOverrideError(f"{label} 价格覆盖必须恰好一个数值。")
+    text = values[0].replace(",", "").strip()
+    try:
+        parsed = Decimal(text)
+    except InvalidOperation as exc:
+        raise RequiredOverrideError(f"{label} 价格覆盖 {values[0]!r} 不是数字。") from exc
+    if not parsed.is_finite() or parsed <= 0:
+        raise RequiredOverrideError(f"{label} 价格覆盖必须是大于 0 的有限数字：{values[0]!r}。")
+    return [text]
 
 
 def load_required_overrides(path: str | Path) -> list[dict[str, Any]]:
@@ -192,6 +232,8 @@ def _bind_plan_items_to_fields(
 def load_required_blocked_fields(
     fill_plan_path: str | Path,
     live_schema_path: str | Path,
+    *,
+    include_price_overrides: bool = False,
 ) -> list[dict[str, Any]]:
     payload = json.loads(Path(fill_plan_path).read_text(encoding="utf-8"))
     if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
@@ -225,20 +267,31 @@ def load_required_blocked_fields(
                 "Fill Plan required 标记与 live schema 不一致；"
                 f" identity={identity!r} occurrence={position + 1}。"
             )
-        if not bool(raw_item.get("required")):
-            continue
-        if str(raw_item.get("action") or "").casefold() != BLOCKED:
-            continue
-
         resolution = raw_item.get("resolution") or {}
         if not isinstance(resolution, dict):
             resolution = {}
+        price_override = include_price_overrides and is_price_override_target(
+            raw_item.get("attribute_key"),
+            raw_item.get("action"),
+            resolution.get("source_type"),
+        )
+        if not price_override:
+            if not bool(raw_item.get("required")):
+                continue
+            if str(raw_item.get("action") or "").casefold() != BLOCKED:
+                continue
         output.append(
             {
                 "field_id": field_id(field),
                 "field": field,
                 "label": str(raw_item.get("label") or raw_item.get("attribute_key") or "必填字段"),
                 "reason": str(raw_item.get("reason") or resolution.get("detail") or "").strip(),
+                "price_override": price_override,
+                "current_values": [
+                    str(value).strip()
+                    for value in resolution.get("answer_values") or []
+                    if str(value).strip()
+                ],
                 "options": [
                     str(value).strip()
                     for value in resolution.get("question_options") or []
@@ -269,6 +322,7 @@ def build_required_fallback_overrides(
         required_fallback_override(item["field"])
         for item in load_required_blocked_fields(fill_plan_path, live_schema_path)
         if allow_required_fallback(item["field"])
+        and str(item["field"].get("attribute_key") or "") not in PRICE_DECISION_KEYS
     ]
 
 
@@ -359,19 +413,29 @@ def _apply_one_required_override(
     live_field: dict[str, Any],
     raw: dict[str, Any],
 ) -> tuple[str, bool]:
-    if not item.required:
+    requested_source = str(raw.get("source_type") or "user").strip().casefold()
+    price_override = requested_source == "user" and is_price_override_target(
+        item.attribute_key,
+        item.action,
+        item.resolution.source_type,
+    )
+    if not item.required and not price_override:
         raise RequiredOverrideError(f"{item.label} 不是 required 字段，拒绝 required override。")
-    if item.action == READY:
+    if item.action == READY and not price_override:
         return "", False
-    if item.action != BLOCKED:
+    if item.action != BLOCKED and not price_override:
         raise RequiredOverrideError(
             f"{item.label} 当前 action={item.action!r}，不是可补齐的 BLOCKED required 字段。"
         )
 
-    requested_source = str(raw.get("source_type") or "user").strip().casefold()
     source_type, source_reference, confidence, evidence = _source_metadata(requested_source)
     effective = raw
     fallback_recomputed = False
+    if source_type == "fallback" and item.attribute_key in PRICE_DECISION_KEYS:
+        # The generic numeric placeholder is "1"; a price of 1 would be a real,
+        # sellable listing price. Prices come only from the account default or
+        # an explicit user value, otherwise they stay BLOCKED.
+        raise RequiredOverrideError(f"{item.label} 是价格字段，禁止使用机械兜底值。")
     if source_type == "fallback":
         effective = required_fallback_override(live_field)
         fallback_recomputed = True
@@ -384,6 +448,8 @@ def _apply_one_required_override(
     values = [str(value).strip() for value in raw_values if str(value or "").strip()]
     if not values:
         raise RequiredOverrideError(f"{item.label} 的补充值为空。")
+    if source_type == "user" and item.attribute_key in PRICE_DECISION_KEYS:
+        values = _normalized_user_price(item.label, values)
     qualifier = str(effective.get("qualifier") or "").strip()
 
     hard_validation = validate_resolved_answer(
@@ -431,11 +497,12 @@ def _apply_one_required_override(
         }
     ]
     item.action = READY
-    item.reason = (
-        "AI 未解决的 Makro 必填项已使用固定自动兜底。"
-        if source_type == "fallback"
-        else "用户补充了 AI 未解决的 Makro 必填值。"
-    )
+    if price_override:
+        item.reason = "用户为本商品显式覆盖了账号默认价格。"
+    elif source_type == "fallback":
+        item.reason = "AI 未解决的 Makro 必填项已使用固定自动兜底。"
+    else:
+        item.reason = "用户补充了 AI 未解决的 Makro 必填值。"
     return source_type, fallback_recomputed
 
 
@@ -470,6 +537,7 @@ def apply_required_overrides(
         requested_identifier = str(raw.get("field_id") or "").strip()
         current_identifier = requested_identifier
         label = requested_identifier or f"override[{index}]"
+        price_item: LiveFillPlanItem | None = None
         try:
             live_field, rebound = _target_from_override(raw, fields, planned)
             if rebound:
@@ -481,7 +549,13 @@ def apply_required_overrides(
                     f"override[{index}] 无法绑定当前 Fill Plan：{current_identifier}"
                 )
             label = item.label
-            if item.action == READY:
+            if str(raw.get("source_type") or "user").strip().casefold() == "user" and is_price_override_target(
+                item.attribute_key,
+                item.action,
+                item.resolution.source_type,
+            ):
+                price_item = item
+            elif item.action == READY:
                 skipped_current_ready += 1
                 continue
 
@@ -495,6 +569,15 @@ def apply_required_overrides(
             applied.append(current_identifier)
             source_counts[source_type] += 1
         except RequiredOverrideError as exc:
+            if price_item is not None:
+                # The user explicitly asked for another price. Writing the
+                # account default instead would silently contradict that
+                # request, so the price fails closed.
+                _block(
+                    plan.items,
+                    (price_item.attribute_key,),
+                    f"用户价格覆盖无效，拒绝回退到账号默认价格：{exc}",
+                )
             isolated_failures.append(
                 {
                     "index": index,

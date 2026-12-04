@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
 import secrets
+from pathlib import Path
 from urllib.parse import urlsplit
 
+from .atomic_io import write_json_atomic
 from .source_bundle import ProductSourceBundle, normalize_key
 
 
@@ -68,7 +71,9 @@ MAKRO_ACCOUNT_FIXED_DEFAULTS = _ACCOUNT_DEFAULT_PROFILES[ACCOUNT_DEFAULT_PROFILE
 
 BUSINESS_ATTRIBUTE_ALIASES: dict[str, tuple[str, ...]] = {
     "sku_id": ("sku", "sku id", "sku_id", "商品sku", "商品编码"),
-    "listing_status": ("listing status", "listing_status", "status", "上架状态"),
+    # A bare "status" label is not specific enough: a product attribute that is
+    # literally called "Status" must not be silently locked as a seller field.
+    "listing_status": ("listing status", "listing_status", "上架状态"),
     "mrp": ("mrp", "base price", "base_price", "原价", "基础价格"),
     "flipkart_selling_price": (
         "selling price",
@@ -199,6 +204,56 @@ def generate_listing_sku(product_url: str) -> str:
 
     # 100000000000..999999999999: 900 billion possible 12-digit values.
     return str(100_000_000_000 + secrets.randbelow(900_000_000_000))
+
+
+LISTING_SKU_SIDECAR = "listing-sku.json"
+
+
+def run_listing_sku(run_dir: str | Path, product_url: str) -> str:
+    """Return the one Seller SKU owned by a Resolver run, creating it once.
+
+    Resolver, read-only Fill Plan and the real executor are separate processes
+    that all receive the same Resolver output directory (the folder holding
+    ``ai-decisions.json``).  Persisting the generated SKU there guarantees the
+    value reviewed in the read-only Fill Plan is exactly the value written to
+    Makro, and a retry inside the same run does not drift.  A new Resolver run
+    gets a new directory and therefore a fresh SKU.
+
+    A sidecar that is unreadable or that belongs to a different product URL is
+    a fail-closed error: silently minting a new value would reintroduce drift.
+    """
+
+    stable_url = _stable_product_url(product_url)
+    if not stable_url:
+        raise ValueError("自动生成 Makro SKU 需要有效 product URL。")
+    path = Path(run_dir) / LISTING_SKU_SIDECAR
+    if path.is_file():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"本次运行的 Seller SKU 记录无法读取：{path}（{exc}）") from exc
+        if not isinstance(payload, dict):
+            raise ValueError(f"本次运行的 Seller SKU 记录格式无效：{path}")
+        recorded_url = _stable_product_url(str(payload.get("product_url") or ""))
+        if recorded_url != stable_url:
+            raise ValueError(
+                "本次运行的 Seller SKU 属于另一个商品链接，拒绝复用："
+                f"recorded={recorded_url or '<empty>'} current={stable_url}"
+            )
+        return _validated_listing_sku(str(payload.get("sku") or ""))
+
+    sku = generate_listing_sku(product_url)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(
+        path,
+        {
+            "sku": sku,
+            "product_url": stable_url,
+            "kind": "generated_seller_sku",
+            "note": "Generated once per Resolver run; reused by Fill Plan and executor.",
+        },
+    )
+    return sku
 
 
 def _add_account_fixed_defaults(bundle: ProductSourceBundle) -> None:

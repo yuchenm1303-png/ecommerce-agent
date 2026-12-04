@@ -80,8 +80,17 @@ def _policy_blank_reason(item: Any) -> str | None:
     product/category inference. Makro exposes Ingredients only on the verticals
     where that field exists, so the executor simply leaves it blank whenever the
     live schema presents it. The same rule applies to Certifications.
+
+    The policy applies to optional fields only. When the live schema marks one
+    of these fields required, the read-only Fill Plan has already admitted a
+    READY value (an evidence-backed answer, an explicit user value or the
+    deterministic non-AI required fallback). READY is the final write
+    permission, so blanking it here would make Makro reject the section Save
+    and would contradict the Fill Plan the user reviewed.
     """
 
+    if bool(getattr(item, "required", False)):
+        return None
     names = {
         _normalized_field_name(getattr(item, "attribute_key", "")),
         _normalized_field_name(getattr(item, "label", "")),
